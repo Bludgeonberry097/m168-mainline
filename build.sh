@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Rebuild after porting GPIO-PLUS callbacks to the Linux 6.18 gpio_chip API.
+
 # Build inputs are supplied by GitHub Actions workflow_dispatch.
 KVER="${KVER:-6.18}"
 RESCUE_ROOTFS="${RESCUE_ROOTFS:-alpine-minirootfs-3.25.1-aarch64.tar.gz}"
