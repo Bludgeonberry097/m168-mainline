@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Rebuild after adapting the SharkL3 MUSB remove callback to Linux 6.18.
+
 # Rebuild after porting GPIO-PLUS callbacks to the Linux 6.18 gpio_chip API.
 
 # Build inputs are supplied by GitHub Actions workflow_dispatch.
