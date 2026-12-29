@@ -21,6 +21,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
+#include <linux/usb/ch9.h>
 #include <linux/usb/musb.h>
 #include <linux/usb/otg.h>
 #include <linux/usb/phy.h>
