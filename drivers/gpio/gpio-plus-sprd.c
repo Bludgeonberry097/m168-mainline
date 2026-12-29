@@ -5,6 +5,10 @@
 
 #include <linux/bitops.h>
 #include <linux/gpio/driver.h>
+#include <linux/io.h>
+#include <linux/irq.h>
+#include <linux/irqdesc.h>
+#include <linux/pinctrl/pinconf-generic.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of_device.h>

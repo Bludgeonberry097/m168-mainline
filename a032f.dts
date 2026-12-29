@@ -115,6 +115,19 @@
 };
 
 
+/* SharkL3 AP GPIO-PLUS bank; GPIO144/145 are used by the touch panel. */
+&soc {
+	gpio_plus: gpio-controller@402c0000 {
+		compatible = "sprd,sharkl3-gpio-plus";
+		reg = <0x0 0x402c0000 0x0 0x1000>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		interrupt-controller;
+		#interrupt-cells = <2>;
+		interrupts = <GIC_SPI 130 IRQ_TYPE_LEVEL_HIGH>;
+	};
+};
+
 /* Peripheral-only MUSB and the SharkL3 USB2 PHY register windows. */
 &soc {
 	ap-ahb {

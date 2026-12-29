@@ -27,6 +27,7 @@ fail() {
 [[ -f "$DTS" ]] || fail "Missing device tree source: $DTS"
 [[ -f "$TOP/usb-acm-init.sh" ]] || fail "Missing USB ACM helper: $TOP/usb-acm-init.sh"
 [[ -f "$TOP/drivers/usb/musb/musb_sprd.c" ]] || fail "Missing SharkL3 MUSB glue source"
+[[ -f "$TOP/drivers/gpio/gpio-plus-sprd.c" ]] || fail "Missing SharkL3 GPIO-PLUS source"
 [[ -f "$TOP/shim.S" && -f "$TOP/pack.py" && -f "$TOP/header.bin" && -f "$TOP/stock.dtb" ]] \
     || fail "Missing boot packaging input (shim.S, pack.py, header.bin or stock.dtb)"
 
@@ -269,6 +270,36 @@ if entry not in text:
     makefile.write_text(text + '\n' + entry + '\n')
 PY
 
+# Overlay the SharkL3 GPIO-PLUS controller used for touch IRQ/reset GPIOs.
+cp "$TOP/drivers/gpio/gpio-plus-sprd.c" drivers/gpio/gpio-plus-sprd.c
+python3 - <<'PY'
+from pathlib import Path
+
+kconfig = Path("drivers/gpio/Kconfig")
+text = kconfig.read_text()
+symbol = "config GPIO_SPRD_PLUS"
+if symbol not in text:
+    marker = "config GPIO_SPRD\n"
+    if marker not in text:
+        raise SystemExit("Cannot find Spreadtrum GPIO Kconfig insertion point")
+    block = (
+        "config GPIO_SPRD_PLUS\n"
+        "\ttristate \"Spreadtrum SharkL3 GPIO-PLUS controller\"\n"
+        "\tdepends on ARCH_SPRD && OF_GPIO\n"
+        "\tselect GPIOLIB_IRQCHIP\n"
+        "\thelp\n"
+        "\t  Enable the SharkL3 256-line AP GPIO-PLUS controller and its\n"
+        "\t  chained interrupt controller.\n\n"
+    )
+    kconfig.write_text(text.replace(marker, block + marker, 1))
+
+makefile = Path("drivers/gpio/Makefile")
+text = makefile.read_text()
+entry = "obj-$(CONFIG_GPIO_SPRD_PLUS) += gpio-plus-sprd.o"
+if entry not in text:
+    makefile.write_text(text + "\n" + entry + "\n")
+PY
+
 cp "$TOP/a032f-build.dts" arch/arm64/boot/dts/sprd/a032f.dts
 if ! grep -q '^dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb$' arch/arm64/boot/dts/sprd/Makefile; then
     echo 'dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb' >> arch/arm64/boot/dts/sprd/Makefile
@@ -285,6 +316,7 @@ done
     -e MMC -e MMC_BLOCK -e MMC_SDHCI -e MMC_SDHCI_PLTFM -e MMC_SDHCI_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
+    -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
     -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
     -e USB_GADGET -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
@@ -335,6 +367,7 @@ make olddefconfig
 for s in ARCH_SPRD SPRD_SC9863A_CLK MMC MMC_BLOCK MMC_SDHCI \
          MMC_SDHCI_PLTFM MMC_SDHCI_SPRD PARTITION_ADVANCED EFI_PARTITION \
          SPI SPI_MASTER SPI_SPRD INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN \
+         GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
          USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS USB_CONFIGFS_ACM \
          USB_MUSB_HDRC USB_MUSB_GADGET USB_MUSB_SPRD MUSB_PIO_ONLY REGULATOR \
          SERIAL_SPRD DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE DEVTMPFS EXT4_FS; do
