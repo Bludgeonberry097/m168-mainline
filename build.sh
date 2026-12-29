@@ -366,12 +366,22 @@ scripts/config -d MODULES \
 
 make olddefconfig
 
-# USB_MUSB_GADGET is only useful here when the host-side USB stack is off.
-grep -q '^# CONFIG_USB is not set         MMC_SDHCI_PLTFM MMC_SDHCI_SPRD PARTITION_ADVANCED EFI_PARTITION \
-         SPI SPI_MASTER SPI_SPRD INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN \
+# MUSB gadget-only mode: disable the host-side USB stack.
+if ! grep -q '^# CONFIG_USB is not set$' .config; then
+    echo "ERROR: USB host support must be disabled for MUSB gadget-only mode" >&2
+    grep -E '^(CONFIG_(USB|USB_SUPPORT|USB_GADGET|HAS_DMA|NO_DMA|USB_MUSB_HDRC|USB_MUSB_GADGET|USB_MUSB_DUAL_ROLE|USB_MUSB_HOST|USB_MUSB_SPRD|USB_PHY|MUSB_PIO_ONLY)=|# CONFIG_(USB|USB_GADGET|USB_MUSB_GADGET|USB_MUSB_DUAL_ROLE|USB_MUSB_HOST|USB_PHY) is not set)' .config >&2 || true
+    fail "USB host stack is enabled after olddefconfig"
+fi
+
+for s in ARCH_SPRD SPRD_SC9863A_CLK \
+         MMC MMC_BLOCK MMC_SDHCI MMC_SDHCI_PLTFM MMC_SDHCI_SPRD \
+         PARTITION_ADVANCED EFI_PARTITION \
+         SPI SPI_MASTER SPI_SPRD \
+         INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN \
          GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
-         USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS USB_CONFIGFS_ACM \
-         USB_MUSB_HDRC USB_MUSB_GADGET USB_MUSB_SPRD USB_PHY MUSB_PIO_ONLY REGULATOR \
+         USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS \
+         USB_CONFIGFS_ACM USB_F_ACM USB_MUSB_HDRC USB_MUSB_GADGET \
+         USB_MUSB_SPRD USB_PHY MUSB_PIO_ONLY REGULATOR \
          SERIAL_SPRD DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE DEVTMPFS EXT4_FS; do
     if ! grep -q "^CONFIG_${s}=y$" .config; then
         echo "Relevant USB/MUSB config after olddefconfig:" >&2
@@ -379,6 +389,7 @@ grep -q '^# CONFIG_USB is not set         MMC_SDHCI_PLTFM MMC_SDHCI_SPRD PARTITI
         fail "Required CONFIG_${s}=y missing after olddefconfig"
     fi
 done
+
 if grep -q '^CONFIG_MODULES=y$' .config; then
     fail "CONFIG_MODULES unexpectedly enabled"
 fi
