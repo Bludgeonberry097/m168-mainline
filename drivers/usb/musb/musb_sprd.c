@@ -6,7 +6,9 @@
  * It does not import the vendor OTG/Type-C, charger-detection or DMA paths.
  */
 
+#include <linux/bitops.h>
 #include <linux/clk.h>
+#include <linux/kernel.h>
 #include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/interrupt.h>
@@ -16,6 +18,7 @@
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
+#include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/usb/musb.h>
@@ -36,6 +39,8 @@
 #define SPRD_ANLG_USB20_TRIMMING              0x00a8
 
 #define SPRD_OTG_REF_EB                       BIT(26)
+#define SPRD_ANLG_APB_EB                      BIT(13)
+#define SPRD_ANLG_EB                          BIT(11)
 #define SPRD_USB_PHY_PD_L                     BIT(16)
 #define SPRD_USB_PHY_PD_S                     BIT(17)
 #define SPRD_USB_ISO_SW_EN                    BIT(28)
@@ -56,6 +61,9 @@ struct sprd_musb {
 	struct regmap *aon_apb;
 	struct regmap *ap_ahb;
 	struct regmap *anlg_g4;
+	struct regulator *vdd;
+	u32 vdd_uv;
+	bool vdd_enabled;
 	spinlock_t irq_lock;
 	struct usb_phy xceiv;
 	struct usb_otg otg;
@@ -103,13 +111,27 @@ static int sprd_musb_phy_init(struct usb_phy *phy)
 	if (glue->phy_inited)
 		return 0;
 
+	if (glue->vdd) {
+		if (glue->vdd_uv) {
+			ret = regulator_set_voltage(glue->vdd, glue->vdd_uv,
+						    glue->vdd_uv);
+			if (ret)
+				return ret;
+		}
+		ret = regulator_enable(glue->vdd);
+		if (ret)
+			return ret;
+		glue->vdd_enabled = true;
+	}
+
 	ret = regmap_update_bits(glue->ap_ahb, SPRD_AP_AHB_AHB_EB,
 				 SPRD_OTG_EB, SPRD_OTG_EB);
 	if (ret)
 		return ret;
 
 	ret = regmap_update_bits(glue->aon_apb, SPRD_AON_APB_APB_EB2,
-				 SPRD_OTG_REF_EB, SPRD_OTG_REF_EB);
+				 SPRD_ANLG_APB_EB | SPRD_ANLG_EB | SPRD_OTG_REF_EB,
+				 SPRD_ANLG_APB_EB | SPRD_ANLG_EB | SPRD_OTG_REF_EB);
 	if (ret)
 		return ret;
 
@@ -168,6 +190,10 @@ static void sprd_musb_phy_shutdown(struct usb_phy *phy)
 			   SPRD_USB_PHY_PD_L | SPRD_USB_PHY_PD_S);
 	regmap_update_bits(glue->aon_apb, SPRD_AON_APB_APB_EB2,
 			   SPRD_OTG_REF_EB, 0);
+	if (glue->vdd_enabled) {
+		regulator_disable(glue->vdd);
+		glue->vdd_enabled = false;
+	}
 	glue->phy_inited = false;
 }
 
@@ -276,6 +302,22 @@ static int sprd_musb_probe(struct platform_device *pdev)
 	if (IS_ERR(glue->anlg_g4)) {
 		ret = PTR_ERR(glue->anlg_g4);
 		goto err_clk;
+	}
+
+	/* The vendor DT did not expose a mandatory supply phandle. Use one
+	 * when the board provides it, but keep the fixed-PHY path usable if not.
+	 */
+	glue->vdd = devm_regulator_get_optional(dev, "vdd");
+	if (IS_ERR(glue->vdd)) {
+		ret = PTR_ERR(glue->vdd);
+		if (ret == -ENODEV || ret == -ENOENT) {
+			glue->vdd = NULL;
+		} else {
+			goto err_clk;
+		}
+	} else {
+		of_property_read_u32(dev->of_node, "sprd,vdd-voltage",
+				     &glue->vdd_uv);
 	}
 
 	glue->xceiv.dev = dev;
