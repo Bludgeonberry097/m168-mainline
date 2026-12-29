@@ -1,20 +1,49 @@
 name: build
-on: [push, workflow_dispatch]
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+
     steps:
       - uses: actions/checkout@v4
+
       - name: Deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu flex bison libssl-dev libelf-dev bc
+          sudo apt-get install -y \
+            gcc-aarch64-linux-gnu \
+            flex bison libssl-dev libelf-dev bc
+
       - name: Build
         run: bash build.sh
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
         with:
           name: m168-mainline
           path: |
             boot.img
             boot-mainline-odin.tar
             kernel.config
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mainline-${{ github.run_number }}
+          name: "M168 Mainline #${{ github.run_number }}"
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            boot.img
+            boot-mainline-odin.tar
+            kernel.config
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
