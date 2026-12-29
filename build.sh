@@ -4,30 +4,68 @@ set -euo pipefail
 KVER="${KVER:-6.18}"
 RESCUE_ROOTFS="${RESCUE_ROOTFS:-alpine-minirootfs-3.25.1-aarch64.tar.gz}"
 ROOT_PARTUUID="${ROOT_PARTUUID:-}"
+USERDATA_SIZE_BYTES="${USERDATA_SIZE_BYTES:-}"
 ARCH="arm64"
 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
 TOP="$PWD"
 DTS="$TOP/a032f.dts"
+ARCH_ROOTFS_TARBALL="ArchLinuxARM-aarch64-latest.tar.gz"
+ARCH_ROOTFS_URL="https://os.archlinuxarm.org/os/${ARCH_ROOTFS_TARBALL}"
+ARCH_ROOTFS_CACHE_DIR="${ARCH_ROOTFS_CACHE_DIR:-$TOP/.cache/archlinuxarm}"
+ARCH_ROOTFS_GPG_KEY="68B3537F39A313B3E574D06777193F152BDBE6A6"
 
 export ARCH CROSS_COMPILE
 
-if [[ -n "$ROOT_PARTUUID" ]]; then
-    if [[ ! "$ROOT_PARTUUID" =~ ^[[:xdigit:]-]+$ ]]; then
-        echo "ROOT_PARTUUID must contain only hex digits and hyphens" >&2
+if [[ ! "$KVER" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "KVER must look like 6.18, 6.18.71 or 7.4" >&2
+    exit 1
+fi
+
+if [[ -n "$ROOT_PARTUUID" && ! "$ROOT_PARTUUID" =~ ^[[:xdigit:]-]+$ ]]; then
+    echo "ROOT_PARTUUID must contain only hex digits and hyphens" >&2
+    exit 1
+fi
+
+if [[ -n "$USERDATA_SIZE_BYTES" ]]; then
+    if [[ ! "$USERDATA_SIZE_BYTES" =~ ^[0-9]+$ ]]; then
+        echo "USERDATA_SIZE_BYTES must be an integer byte count from blockdev --getsize64" >&2
+        exit 1
+    fi
+    if (( USERDATA_SIZE_BYTES < 2147483648 )); then
+        echo "USERDATA_SIZE_BYTES is under 2 GiB; refusing to create a likely undersized Arch rootfs image" >&2
+        exit 1
+    fi
+    if (( USERDATA_SIZE_BYTES > 549755813888 )); then
+        echo "USERDATA_SIZE_BYTES is over 512 GiB; refusing an implausible partition size" >&2
+        exit 1
+    fi
+    if (( USERDATA_SIZE_BYTES % 4096 != 0 )); then
+        echo "USERDATA_SIZE_BYTES must be 4096-byte aligned; read the exact userdata partition size again" >&2
         exit 1
     fi
 fi
 
-if ! command -v ccache >/dev/null 2>&1; then
-    echo "ccache not installed; continuing without compiler cache" >&2
-    KCC="${CROSS_COMPILE}gcc"
-else
+# ccache is configured by GitHub Actions and reused across workflow runs.
+if command -v ccache >/dev/null 2>&1; then
     export CCACHE_BASEDIR="$TOP"
     export CCACHE_COMPILERCHECK=content
+    export CCACHE_DIR="${CCACHE_DIR:-$TOP/.ccache}"
+    ccache -M 4G
     KCC="ccache ${CROSS_COMPILE}gcc"
+else
+    echo "ccache not installed; continuing without compiler cache" >&2
+    KCC="${CROSS_COMPILE}gcc"
 fi
 
-curl -fL --retry 3 "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-${KVER}.tar.xz" -o "linux-${KVER}.tar.xz"
+command -v "${CROSS_COMPILE}gcc" >/dev/null 2>&1 || {
+    echo "Cross compiler not found: ${CROSS_COMPILE}gcc" >&2
+    exit 1
+}
+
+# Use the matching kernel.org series directory (v6.x, v7.x, ...).
+KERNEL_MAJOR="${KVER%%.*}"
+KERNEL_SERIES="v${KERNEL_MAJOR}.x"
+curl -fL --retry 3 "https://cdn.kernel.org/pub/linux/kernel/${KERNEL_SERIES}/linux-${KVER}.tar.xz" -o "linux-${KVER}.tar.xz"
 tar -xf "linux-${KVER}.tar.xz"
 curl -fL --retry 3 "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/${RESCUE_ROOTFS}" -o "$RESCUE_ROOTFS"
 
@@ -36,27 +74,48 @@ mkdir -p "$TOP/rootfs"
 tar -xzf "$RESCUE_ROOTFS" -C "$TOP/rootfs"
 cp "$TOP/init" "$TOP/rootfs/init"
 
-# An optional PARTUUID enables the external Arch Linux ARM root partition.
-# When it is blank, the phone starts in the embedded BusyBox rescue shell.
+# The initramfs init reads root=PARTUUID=... and mounts that ext4 partition.
+# Patch the board bootargs only when the user explicitly supplies the device's
+# userdata PARTUUID. With no value, the kernel enters the rescue shell.
 if [[ -n "$ROOT_PARTUUID" ]]; then
-    sed -i "s|rootwait rdinit=/init|root=PARTUUID=${ROOT_PARTUUID} rootfstype=ext4 rw rootwait rdinit=/init|" "$DTS"
+    python3 - "$DTS" "$ROOT_PARTUUID" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+partuuid = sys.argv[2]
+text = path.read_text()
+match = re.search(r'bootargs\s*=\s*"([^"]*)"\s*;', text)
+if not match:
+    raise SystemExit(f"Could not find chosen.bootargs in {path}")
+args = [arg for arg in match.group(1).split()
+        if not arg.startswith("root=") and not arg.startswith("rootfstype=")]
+args.extend((f"root=PARTUUID={partuuid}", "rootfstype=ext4"))
+replacement = 'bootargs = "' + " ".join(args) + '";'
+text = text[:match.start()] + replacement + text[match.end():]
+path.write_text(text)
+PY
 fi
 
 printf 'dir /dev 755 0 0\nnod /dev/console 600 0 0 c 5 1\n' > "$TOP/nodes.txt"
 
 cd "$TOP/linux-${KVER}"
 cp "$DTS" arch/arm64/boot/dts/sprd/a032f.dts
-echo 'dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb' >> arch/arm64/boot/dts/sprd/Makefile
+if ! grep -q '^dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb$' arch/arm64/boot/dts/sprd/Makefile; then
+    echo 'dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb' >> arch/arm64/boot/dts/sprd/Makefile
+fi
 
 make defconfig
 
-# Keep only the SoC-critical path plus a framebuffer rescue console.
+# Keep the SC9863A SoC path and framebuffer rescue console.
 for s in $(sed -n 's/^config \(ARCH_[A-Z0-9_]*\)$/\1/p' arch/arm64/Kconfig.platforms); do
     [[ "$s" == ARCH_SPRD ]] || scripts/config -d "$s"
 done
 scripts/config -e ARCH_SPRD \
     -e SPRD_COMMON_CLK -e SPRD_SC9863A_CLK -e SPRD_TIMER \
     -e MMC -e MMC_BLOCK -e MMC_SDHCI -e MMC_SDHCI_PLTFM -e MMC_SDHCI_SPRD \
+    -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SERIAL_SPRD \
     -e DRM -e DRM_SIMPLEDRM -e DRM_FBDEV_EMULATION \
     -e FB -e VT -e VT_CONSOLE -e FRAMEBUFFER_CONSOLE -e FONT_TER16x32 \
@@ -92,8 +151,7 @@ for s in \
     scripts/config -d "$s"
 done
 
-# No loadable modules: all required storage, console and filesystem drivers
-# are built into Image so initramfs can see eMMC before mounting rootfs.
+# All required storage, console and filesystem drivers are built into Image.
 scripts/config -d MODULES \
     --set-str INITRAMFS_SOURCE "$TOP/rootfs $TOP/nodes.txt" \
     --set-val INITRAMFS_ROOT_UID -1 \
@@ -102,7 +160,8 @@ scripts/config -d MODULES \
 make olddefconfig
 
 for s in ARCH_SPRD SPRD_SC9863A_CLK MMC MMC_BLOCK MMC_SDHCI \
-         MMC_SDHCI_PLTFM MMC_SDHCI_SPRD SERIAL_SPRD DRM_SIMPLEDRM \
+         MMC_SDHCI_PLTFM MMC_SDHCI_SPRD PARTITION_ADVANCED EFI_PARTITION \
+         SERIAL_SPRD DRM_SIMPLEDRM \
          FRAMEBUFFER_CONSOLE DEVTMPFS EXT4_FS; do
     grep -q "^CONFIG_${s}=y$" .config || {
         echo "Required CONFIG_${s}=y missing after olddefconfig" >&2
@@ -126,6 +185,70 @@ SIZE=$(python3 -c "import struct; print(0x180000 + struct.unpack_from('<Q', open
 "${CROSS_COMPILE}objcopy" -O binary -j .text shim.elf shim.bin
 test "$(stat -c%s shim.bin)" -eq $((0x180000))
 python3 pack.py Image
+
+# Create a fastbootd-flashable Android sparse ext4 image only on request.
+# USERDATA_SIZE_BYTES must be the exact userdata partition byte size from:
+#   adb shell blockdev --getsize64 /dev/block/by-name/userdata
+if [[ -n "$USERDATA_SIZE_BYTES" ]]; then
+    for tool in curl gpg bsdtar mke2fs e2fsck img2simg; do
+        command -v "$tool" >/dev/null 2>&1 || {
+            echo "Required tool for userdata image is missing: $tool" >&2
+            exit 1
+        }
+    done
+
+    mkdir -p "$ARCH_ROOTFS_CACHE_DIR"
+    ARCH_TARBALL="$ARCH_ROOTFS_CACHE_DIR/$ARCH_ROOTFS_TARBALL"
+    ARCH_SIGNATURE="${ARCH_TARBALL}.sig"
+
+    if [[ ! -s "$ARCH_TARBALL" ]]; then
+        curl -fL --retry 3 "$ARCH_ROOTFS_URL" -o "$ARCH_TARBALL"
+    fi
+    if [[ ! -s "$ARCH_SIGNATURE" ]]; then
+        curl -fL --retry 3 "${ARCH_ROOTFS_URL}.sig" -o "$ARCH_SIGNATURE"
+    fi
+
+    GNUPGHOME="$TOP/.gnupg-archlinuxarm"
+    mkdir -p "$GNUPGHOME"
+    chmod 700 "$GNUPGHOME"
+    gpg --batch --homedir "$GNUPGHOME" \
+        --keyserver hkps://keyserver.ubuntu.com --recv-keys "$ARCH_ROOTFS_GPG_KEY"
+    gpg --batch --homedir "$GNUPGHOME" --verify "$ARCH_SIGNATURE" "$ARCH_TARBALL"
+
+    ARCH_ROOTFS_DIR="$TOP/arch-rootfs"
+    sudo rm -rf "$ARCH_ROOTFS_DIR"
+    sudo mkdir -p "$ARCH_ROOTFS_DIR"
+    sudo bsdtar -xpf "$ARCH_TARBALL" -C "$ARCH_ROOTFS_DIR"
+    sudo test -x "$ARCH_ROOTFS_DIR/sbin/init" || {
+        echo "Arch rootfs archive does not contain executable /sbin/init" >&2
+        exit 1
+    }
+
+    ROOTFS_USED_BYTES=$(sudo du -sx --block-size=1 "$ARCH_ROOTFS_DIR" | awk '{print $1}')
+    if (( ROOTFS_USED_BYTES * 100 > USERDATA_SIZE_BYTES * 90 )); then
+        echo "Arch rootfs uses ${ROOTFS_USED_BYTES} bytes; userdata image has only ${USERDATA_SIZE_BYTES} bytes." >&2
+        echo "At least 10% free space is required for first boot and package updates." >&2
+        exit 1
+    fi
+
+    RAW_IMAGE="$TOP/userdata.raw.img"
+    SPARSE_IMAGE="$TOP/userdata.img"
+    rm -f "$RAW_IMAGE" "$SPARSE_IMAGE"
+    truncate -s "$USERDATA_SIZE_BYTES" "$RAW_IMAGE"
+    sudo mke2fs -F -t ext4 -m 0 -L ARCHROOT \
+        -E lazy_itable_init=1,lazy_journal_init=1 \
+        -d "$ARCH_ROOTFS_DIR" "$RAW_IMAGE"
+    sudo e2fsck -fn "$RAW_IMAGE"
+    img2simg "$RAW_IMAGE" "$SPARSE_IMAGE"
+    chmod 644 "$SPARSE_IMAGE"
+    sha256sum "$SPARSE_IMAGE" > "$SPARSE_IMAGE.sha256"
+    rm -f "$RAW_IMAGE"
+    sudo rm -rf "$ARCH_ROOTFS_DIR"
+
+    echo "Created fastbootd sparse ext4 image: $SPARSE_IMAGE"
+    echo "Logical partition size: $USERDATA_SIZE_BYTES bytes"
+    ls -lh "$SPARSE_IMAGE"
+fi
 
 if command -v ccache >/dev/null 2>&1; then
     ccache --show-stats
