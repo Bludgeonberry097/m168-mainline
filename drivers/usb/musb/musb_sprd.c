@@ -383,7 +383,7 @@ MODULE_DEVICE_TABLE(of, sprd_musb_of_match);
 
 static struct platform_driver sprd_musb_driver = {
 	.probe = sprd_musb_probe,
-	.remove_new = sprd_musb_remove,
+	.remove = sprd_musb_remove,
 	.driver = {
 		.name = "sprd-musb",
 		.of_match_table = sprd_musb_of_match,
