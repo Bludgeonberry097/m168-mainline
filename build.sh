@@ -36,7 +36,7 @@ cp .config $top/kernel.config
 
 cd $top
 SIZE=$(python3 -c "import struct;print(0x180000+struct.unpack_from('<Q',open('Image','rb').read(64),16)[0])")
-${CROSS_COMPILE}gcc -nostdlib -DIMAGE_SIZE=$SIZE -Wl,-Ttext=0 -Wl,--build-id=none shim.S -o shim.elf
+${CROSS_COMPILE}gcc -nostdlib -static -no-pie -DIMAGE_SIZE=$SIZE -Wl,-Ttext=0 -Wl,--build-id=none shim.S -o shim.elf
 ${CROSS_COMPILE}objcopy -O binary -j .text shim.elf shim.bin
 test $(stat -c%s shim.bin) -eq $((0x180000))
 python3 pack.py Image
