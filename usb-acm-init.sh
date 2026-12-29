@@ -20,19 +20,13 @@ setup_gadget() {
         return 1
     fi
 
-    # Wait briefly for the platform UDC to register. If no UDC is present,
-    # leave rescue/init running normally; this is not a fatal boot condition.
-    tries=0
+    # Built-in controllers should register before init runs. Do not hold up
+    # boot if the MUSB platform glue is absent or has failed to probe.
     udc_name=
-    while [ "$tries" -lt 30 ]; do
-        for udc in /sys/class/udc/*; do
-            [ -e "$udc" ] || continue
-            udc_name=${udc##*/}
-            break
-        done
-        [ -n "$udc_name" ] && break
-        tries=$((tries + 1))
-        sleep 1
+    for udc in /sys/class/udc/*; do
+        [ -e "$udc" ] || continue
+        udc_name=${udc##*/}
+        break
     done
 
     if [ -z "$udc_name" ]; then
@@ -64,7 +58,7 @@ setup_gadget() {
     fi
 
     if [ ! -e "$GADGET/configs/c.1/acm.usb0" ]; then
-        ln -s "$GADGET/functions/acm.usb0" "$GADGET/configs/c.1/acm.usb0"
+        (cd "$GADGET" && ln -s functions/acm.usb0 configs/c.1/)
     fi
 
     current_udc=
