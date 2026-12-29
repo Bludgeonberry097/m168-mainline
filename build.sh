@@ -26,6 +26,7 @@ fail() {
 
 [[ -f "$DTS" ]] || fail "Missing device tree source: $DTS"
 [[ -f "$TOP/usb-acm-init.sh" ]] || fail "Missing USB ACM helper: $TOP/usb-acm-init.sh"
+[[ -f "$TOP/drivers/usb/musb/musb_sprd.c" ]] || fail "Missing SharkL3 MUSB glue source"
 [[ -f "$TOP/shim.S" && -f "$TOP/pack.py" && -f "$TOP/header.bin" && -f "$TOP/stock.dtb" ]] \
     || fail "Missing boot packaging input (shim.S, pack.py, header.bin or stock.dtb)"
 
@@ -233,6 +234,41 @@ Path(sys.argv[2]).write_text(source[:match.start()] + replacement + source[match
 PY
 
 cd "$TOP/linux-${KVER}"
+
+# Overlay the minimal peripheral-only SharkL3 MUSB platform glue on the
+# downloaded upstream tree. Keep the upstream MUSB core untouched.
+cp "$TOP/drivers/usb/musb/musb_sprd.c" drivers/usb/musb/musb_sprd.c
+python3 - <<'PY'
+from pathlib import Path
+
+kconfig = Path("drivers/usb/musb/Kconfig")
+text = kconfig.read_text()
+symbol = "config USB_MUSB_SPRD"
+if symbol not in text:
+    marker = 'comment "Platform Glue Layer"\n'
+    if marker not in text:
+        raise SystemExit("Cannot find MUSB platform glue Kconfig insertion point")
+    block = (
+        marker +
+        '\nconfig USB_MUSB_SPRD\n'
+        '\ttristate "Spreadtrum SharkL3 peripheral controller"\n'
+        '\tdepends on ARCH_SPRD && OF\n'
+        '\tdepends on USB_MUSB_HDRC\n'
+        '\tselect MFD_SYSCON\n'
+        '\thelp\n'
+        '\t  Enable the PIO-only USB peripheral glue for the Spreadtrum SharkL3\n'
+        '\t  MUSB controller. This initial implementation supports CDC ACM\n'
+        '\t  device mode; it does not provide host or OTG operation.\n\n'
+    )
+    kconfig.write_text(text.replace(marker, block, 1))
+
+makefile = Path("drivers/usb/musb/Makefile")
+text = makefile.read_text()
+entry = 'obj-$(CONFIG_USB_MUSB_SPRD)\t\t+= musb_sprd.o'
+if entry not in text:
+    makefile.write_text(text + '\n' + entry + '\n')
+PY
+
 cp "$TOP/a032f-build.dts" arch/arm64/boot/dts/sprd/a032f.dts
 if ! grep -q '^dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb$' arch/arm64/boot/dts/sprd/Makefile; then
     echo 'dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb' >> arch/arm64/boot/dts/sprd/Makefile
@@ -250,9 +286,9 @@ done
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
-    -e USB_GADGET -e USB_PHY -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
+    -e USB_GADGET -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
-    -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e MUSB_PIO_ONLY \
+    -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e USB_MUSB_SPRD -e MUSB_PIO_ONLY \
     -e SERIAL_SPRD \
     -e DRM -e DRM_SIMPLEDRM -e DRM_FBDEV_EMULATION \
     -e FB -e VT -e VT_CONSOLE -e FRAMEBUFFER_CONSOLE -e FONT_TER16x32 \
@@ -299,8 +335,8 @@ make olddefconfig
 for s in ARCH_SPRD SPRD_SC9863A_CLK MMC MMC_BLOCK MMC_SDHCI \
          MMC_SDHCI_PLTFM MMC_SDHCI_SPRD PARTITION_ADVANCED EFI_PARTITION \
          SPI SPI_MASTER SPI_SPRD INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN \
-         USB_GADGET USB_PHY USB_LIBCOMPOSITE USB_CONFIGFS USB_CONFIGFS_ACM \
-         USB_MUSB_HDRC USB_MUSB_GADGET MUSB_PIO_ONLY \
+         USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS USB_CONFIGFS_ACM \
+         USB_MUSB_HDRC USB_MUSB_GADGET USB_MUSB_SPRD MUSB_PIO_ONLY \
          SERIAL_SPRD DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE DEVTMPFS EXT4_FS; do
     grep -q "^CONFIG_${s}=y$" .config || fail "Required CONFIG_${s}=y missing after olddefconfig"
 done
