@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+#include "sc9863a.dtsi"
+
+/ {
+	model = "Samsung Galaxy A03 Core";
+	compatible = "samsung,a032f", "sprd,sc9863a";
+
+	aliases { serial1 = &uart1; };
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x7ffc0000>;
+	};
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		bootargs = "console=tty0 loglevel=7 clk_ignore_unused pd_ignore_unused panic=30 rdinit=/init";
+
+		framebuffer@9e000000 {
+			compatible = "simple-framebuffer";
+			reg = <0x0 0x9e000000 0x0 0x465000>;
+			width = <720>;
+			height = <1600>;
+			stride = <2880>;
+			format = "x8r8g8b8";
+		};
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		wcn@84000000  { reg = <0x0 0x84000000 0x0 0x300000>;  no-map; };
+		gnss@84300000 { reg = <0x0 0x84300000 0x0 0x15b000>;  no-map; };
+		sipc@88d80000 { reg = <0x0 0x88d80000 0x0 0x880000>;  no-map; };
+		modem@89600000 { reg = <0x0 0x89600000 0x0 0x4a80000>; no-map; };
+		secdbg@8f000000 { reg = <0x0 0x8f000000 0x0 0x900000>; no-map; };
+		plog@8f900000 { reg = <0x0 0x8f900000 0x0 0x200000>;  no-map; };
+		sml@94000000  { reg = <0x0 0x94000000 0x0 0x40000>;   no-map; };
+		tos@94040000  { reg = <0x0 0x94040000 0x0 0x1fc0000>; no-map; };
+		shmem@96000000 { reg = <0x0 0x96000000 0x0 0x100000>; no-map; };
+		logo@9e000000 { reg = <0x0 0x9e000000 0x0 0x7e9000>;  no-map; };
+
+		ramoops@fff80000 {
+			compatible = "ramoops";
+			reg = <0x0 0xfff80000 0x0 0x40000>;
+			record-size = <0x8000>;
+			console-size = <0x8000>;
+			pmsg-size = <0x8000>;
+		};
+	};
+};
