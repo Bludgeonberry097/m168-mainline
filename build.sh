@@ -254,7 +254,8 @@ if symbol not in text:
         '\nconfig USB_MUSB_SPRD\n'
         '\ttristate "Spreadtrum SharkL3 peripheral controller"\n'
         '\tdepends on ARCH_SPRD && OF\n'
-        '\tdepends on USB_MUSB_HDRC\n'
+        '\tdepends on USB_MUSB_HDRC && USB_MUSB_GADGET\n'
+        '\tselect USB_PHY\n'
         '\tselect MFD_SYSCON\n'
         '\thelp\n'
         '\t  Enable the PIO-only USB peripheral glue for the Spreadtrum SharkL3\n'
@@ -318,7 +319,7 @@ done
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
     -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
-    -e USB_GADGET -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
+    -e USB_SUPPORT -e HAS_DMA -e USB_GADGET -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
     -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e USB_MUSB_SPRD -e MUSB_PIO_ONLY -e REGULATOR \
     -e SERIAL_SPRD \
@@ -368,8 +369,8 @@ for s in ARCH_SPRD SPRD_SC9863A_CLK MMC MMC_BLOCK MMC_SDHCI \
          MMC_SDHCI_PLTFM MMC_SDHCI_SPRD PARTITION_ADVANCED EFI_PARTITION \
          SPI SPI_MASTER SPI_SPRD INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN \
          GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
-         USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS USB_CONFIGFS_ACM \
-         USB_MUSB_HDRC USB_MUSB_GADGET USB_MUSB_SPRD MUSB_PIO_ONLY REGULATOR \
+         USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS USB_CONFIGFS_ACM \
+         USB_MUSB_HDRC USB_MUSB_GADGET USB_MUSB_SPRD USB_PHY MUSB_PIO_ONLY REGULATOR \
          SERIAL_SPRD DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE DEVTMPFS EXT4_FS; do
     grep -q "^CONFIG_${s}=y$" .config || fail "Required CONFIG_${s}=y missing after olddefconfig"
 done
