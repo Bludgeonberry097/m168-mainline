@@ -25,6 +25,7 @@ fail() {
 }
 
 [[ -f "$DTS" ]] || fail "Missing device tree source: $DTS"
+[[ -f "$TOP/usb-acm-init.sh" ]] || fail "Missing USB ACM helper: $TOP/usb-acm-init.sh"
 [[ -f "$TOP/shim.S" && -f "$TOP/pack.py" && -f "$TOP/header.bin" && -f "$TOP/stock.dtb" ]] \
     || fail "Missing boot packaging input (shim.S, pack.py, header.bin or stock.dtb)"
 
@@ -94,6 +95,12 @@ $BB mkdir -p /dev/pts /dev/shm /newroot /tmp
 $BB mount -t devpts -o gid=5,mode=620 devpts /dev/pts 2>/dev/null || true
 $BB mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm 2>/dev/null || true
 $BB dmesg -n 2 2>/dev/null || true
+
+# Configure CDC ACM as soon as a USB device controller (UDC) is registered.
+# The MUSB platform/PHY glue is a separate hardware bring-up step.
+if [ -x /usr/local/sbin/a03-usb-acm ]; then
+    /usr/local/sbin/a03-usb-acm setup >/tmp/usb-acm-setup.log 2>&1 || true
+fi
 
 ROOT_DEV=
 MATCH_COUNT=0
@@ -174,6 +181,9 @@ else
 fi
 
 $BB dmesg > /tmp/boot-dmesg.log 2>/dev/null || true
+if [ -x /usr/local/sbin/a03-usb-acm ]; then
+    /usr/local/sbin/a03-usb-acm console >/tmp/usb-acm-console.log 2>&1 &
+fi
 $BB echo
 $BB echo "=== A03 Core mainline rescue: $(uname -r) ==="
 $BB echo "Block devices:"
@@ -193,6 +203,7 @@ done
 INIT
 chmod 0755 "$TOP/initramfs-init"
 sudo install -o root -g root -m 0755 "$TOP/initramfs-init" "$INITRAMFS_ROOT/init"
+sudo install -D -o root -g root -m 0755 "$TOP/usb-acm-init.sh" "$INITRAMFS_ROOT/usr/local/sbin/a03-usb-acm"
 test -x "$INITRAMFS_ROOT/bin/busybox" || fail "Alpine rescue rootfs does not contain /bin/busybox"
 
 printf 'dir /dev 755 0 0\nnod /dev/console 600 0 0 c 5 1\n' > "$TOP/nodes.txt"
@@ -233,10 +244,15 @@ make defconfig
 for s in $(sed -n 's/^config \(ARCH_[A-Z0-9_]*\)$/\1/p' arch/arm64/Kconfig.platforms); do
     [[ "$s" == ARCH_SPRD ]] || scripts/config -d "$s"
 done
-scripts/config -e ARCH_SPRD \
+ scripts/config -e ARCH_SPRD \
     -e SPRD_COMMON_CLK -e SPRD_SC9863A_CLK -e SPRD_TIMER \
     -e MMC -e MMC_BLOCK -e MMC_SDHCI -e MMC_SDHCI_PLTFM -e MMC_SDHCI_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
+    -e SPI -e SPI_MASTER -e SPI_SPRD \
+    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
+    -e USB_GADGET -e USB_PHY -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
+    -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
+    -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e MUSB_PIO_ONLY \
     -e SERIAL_SPRD \
     -e DRM -e DRM_SIMPLEDRM -e DRM_FBDEV_EMULATION \
     -e FB -e VT -e VT_CONSOLE -e FRAMEBUFFER_CONSOLE -e FONT_TER16x32 \
@@ -282,6 +298,9 @@ make olddefconfig
 
 for s in ARCH_SPRD SPRD_SC9863A_CLK MMC MMC_BLOCK MMC_SDHCI \
          MMC_SDHCI_PLTFM MMC_SDHCI_SPRD PARTITION_ADVANCED EFI_PARTITION \
+         SPI SPI_MASTER SPI_SPRD INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN \
+         USB_GADGET USB_PHY USB_LIBCOMPOSITE USB_CONFIGFS USB_CONFIGFS_ACM \
+         USB_MUSB_HDRC USB_MUSB_GADGET MUSB_PIO_ONLY \
          SERIAL_SPRD DRM_SIMPLEDRM FRAMEBUFFER_CONSOLE DEVTMPFS EXT4_FS; do
     grep -q "^CONFIG_${s}=y$" .config || fail "Required CONFIG_${s}=y missing after olddefconfig"
 done
@@ -340,6 +359,13 @@ if [[ -n "$USERDATA_SIZE_BYTES" ]]; then
 
     if [[ ! -x "$ARCH_ROOTFS_DIR/sbin/init" && ! -x "$ARCH_ROOTFS_DIR/usr/lib/systemd/systemd" ]]; then
         fail "Arch rootfs has neither executable /sbin/init nor /usr/lib/systemd/systemd"
+    fi
+
+    # Start a login prompt on the USB CDC ACM console after Arch/systemd takes over.
+    if [[ -f "$ARCH_ROOTFS_DIR/usr/lib/systemd/system/serial-getty@.service" ]]; then
+        mkdir -p "$ARCH_ROOTFS_DIR/etc/systemd/system/getty.target.wants"
+        ln -sfn /usr/lib/systemd/system/serial-getty@.service \
+            "$ARCH_ROOTFS_DIR/etc/systemd/system/getty.target.wants/serial-getty@ttyGS0.service"
     fi
 
     ROOTFS_USED_BYTES="$(sudo du -sx --block-size=1 "$ARCH_ROOTFS_DIR" | awk '{print $1}')"
