@@ -190,10 +190,12 @@ static int sprd_gpio_plus_get(struct gpio_chip *chip, unsigned int offset)
 	return sprd_gpio_plus_read(chip, GPIO_CRL(offset), BIT_GPIO_DATA);
 }
 
-static void sprd_gpio_plus_set(struct gpio_chip *chip, unsigned int offset,
-			  int value)
+static int sprd_gpio_plus_set(struct gpio_chip *chip, unsigned int offset,
+			 int value)
 {
 	sprd_gpio_plus_update(chip, GPIO_CRL(offset), BIT_GPIO_DATA, value);
+
+	return 0;
 }
 
 /*
@@ -459,7 +461,7 @@ static int sprd_gpio_plus_probe(struct platform_device *pdev)
 	sprd_gpio_plus->chip.ngpio = SPRD_GPIO_PLUS_NR;
 	sprd_gpio_plus->chip.base = -1;
 	sprd_gpio_plus->chip.parent = &pdev->dev;
-	sprd_gpio_plus->chip.of_node = pdev->dev.of_node;
+	sprd_gpio_plus->chip.fwnode = dev_fwnode(&pdev->dev);
 	sprd_gpio_plus->chip.request = sprd_gpio_plus_request;
 	sprd_gpio_plus->chip.set_config = sprd_gpio_plus_set_config;
 	sprd_gpio_plus->chip.free = sprd_gpio_plus_free;
