@@ -128,25 +128,25 @@ static int sprd_musb_phy_init(struct usb_phy *phy)
 	ret = regmap_update_bits(glue->ap_ahb, SPRD_AP_AHB_AHB_EB,
 				 SPRD_OTG_EB, SPRD_OTG_EB);
 	if (ret)
-		return ret;
+		goto err_vdd;
 
 	ret = regmap_update_bits(glue->aon_apb, SPRD_AON_APB_APB_EB2,
 				 SPRD_ANLG_APB_EB | SPRD_ANLG_EB | SPRD_OTG_REF_EB,
 				 SPRD_ANLG_APB_EB | SPRD_ANLG_EB | SPRD_OTG_REF_EB);
 	if (ret)
-		return ret;
+		goto err_vdd;
 
 	/* Release the analog PHY power-down and isolation controls. */
 	ret = regmap_update_bits(glue->aon_apb, SPRD_AON_APB_PWR_CTRL,
 				 pwr_mask, 0);
 	if (ret)
-		return ret;
+		goto err_vdd;
 
 	ret = regmap_update_bits(glue->ap_ahb, SPRD_AP_AHB_OTG_PHY_TEST,
 				 SPRD_OTG_VBUS_VALID_PHYREG,
 				 SPRD_OTG_VBUS_VALID_PHYREG);
 	if (ret)
-		return ret;
+		goto err_vdd;
 
 	ret = regmap_update_bits(glue->anlg_g4, SPRD_ANLG_USB20_UTMI_CTL1,
 				 SPRD_USB20_VBUSVLDEXT |
@@ -154,22 +154,29 @@ static int sprd_musb_phy_init(struct usb_phy *phy)
 				 SPRD_USB20_VBUSVLDEXT |
 				 SPRD_USB20_DATABUS16_8);
 	if (ret)
-		return ret;
+		goto err_vdd;
 
 	ret = regmap_update_bits(glue->ap_ahb, SPRD_AP_AHB_OTG_PHY_CTRL,
 				 SPRD_UTMI_WIDTH_16, SPRD_UTMI_WIDTH_16);
 	if (ret)
-		return ret;
+		goto err_vdd;
 
 	ret = regmap_update_bits(glue->anlg_g4, SPRD_ANLG_USB20_TRIMMING,
 				 SPRD_USB20_TUNEHSAMP, SPRD_USB20_TUNEHSAMP);
 	if (ret)
-		return ret;
+		goto err_vdd;
 
 	sprd_musb_phy_reset(glue);
 	glue->phy_inited = true;
 	dev_info(glue->dev, "SharkL3 USB2 PHY initialized for peripheral mode\n");
 	return 0;
+
+err_vdd:
+	if (glue->vdd_enabled) {
+		regulator_disable(glue->vdd);
+		glue->vdd_enabled = false;
+	}
+	return ret;
 }
 
 static void sprd_musb_phy_shutdown(struct usb_phy *phy)
