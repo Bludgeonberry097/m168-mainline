@@ -8,13 +8,8 @@ on:
         required: false
         type: string
         default: "6.18"
-      root_partuuid:
-        description: "PARTUUID of the phone's userdata GPT partition; leave blank to boot rescue"
-        required: false
-        type: string
-        default: ""
       userdata_size_bytes:
-        description: "Exact userdata partition size in bytes from adb shell blockdev --getsize64 /dev/block/by-name/userdata; blank skips Arch image"
+        description: "Exact userdata size in bytes: adb shell blockdev --getsize64 /dev/block/by-name/userdata (A03 Core: 26755444736). Blank skips Arch image."
         required: false
         type: string
         default: "26755444736"
@@ -31,7 +26,6 @@ jobs:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_COMPILERCHECK: content
       KVER: ${{ inputs.kernel_version || '6.18' }}
-      ROOT_PARTUUID: ${{ inputs.root_partuuid }}
       USERDATA_SIZE_BYTES: ${{ inputs.userdata_size_bytes }}
       ARCH_ROOTFS_CACHE_DIR: ${{ github.workspace }}/.cache/archlinuxarm
 
@@ -44,14 +38,16 @@ jobs:
           sudo apt-get install -y \
             bc bison build-essential ccache curl e2fsprogs flex \
             gcc-aarch64-linux-gnu gnupg libarchive-tools libelf-dev \
-            libssl-dev python3 android-sdk-libsparse-utils
+            libssl-dev python3 android-sdk-libsparse-utils xz-utils
 
       - name: Restore ccache
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ccache-${{ runner.os }}-aarch64-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-${{ runner.os }}-aarch64-${{ github.ref_name }}-${{ inputs.kernel_version }}-${{ hashFiles('build.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            ccache-${{ runner.os }}-aarch64-${{ github.ref_name }}-${{ inputs.kernel_version }}-${{ hashFiles('build.sh') }}-
+            ccache-${{ runner.os }}-aarch64-${{ github.ref_name }}-${{ inputs.kernel_version }}-
             ccache-${{ runner.os }}-aarch64-${{ github.ref_name }}-
             ccache-${{ runner.os }}-aarch64-
 
@@ -63,7 +59,7 @@ jobs:
           ccache --show-config
 
       - name: Restore Arch Linux ARM rootfs cache
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.userdata_size_bytes != '' }}
+        if: ${{ inputs.userdata_size_bytes != '' }}
         uses: actions/cache@v4
         with:
           path: .cache/archlinuxarm
@@ -89,7 +85,7 @@ jobs:
             a032f.dtb
 
       - name: Upload Arch userdata image
-        if: ${{ env.USERDATA_SIZE_BYTES != '' }}
+        if: ${{ inputs.userdata_size_bytes != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: a03core-arch-userdata-${{ github.run_number }}
@@ -100,11 +96,10 @@ jobs:
             userdata.img.sha256
 
       - name: Publish GitHub Release
-        if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mainline-${{ github.run_number }}
-          name: "M168 Mainline #${{ github.run_number }}"
+          name: "A03 Core Mainline #${{ github.run_number }}"
           prerelease: true
           fail_on_unmatched_files: false
           files: |
