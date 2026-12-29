@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# boot.img v2: адреса и версии берём из заголовка рабочего boot.img (header.bin).
-# dtb в образе стоковый: на него U-Boot накладывает dtbo, ядро его не видит.
+# boot.img v2: заголовок сохраняет совместимость с исходным Android boot.
+# shim.S игнорирует входной FDT и передаёт mainline встроенный a032f.dtb.
 import gzip, hashlib, struct, sys, tarfile
 
 kernel = open('shim.bin', 'rb').read() + open(sys.argv[1], 'rb').read()

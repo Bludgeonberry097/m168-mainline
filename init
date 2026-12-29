@@ -1,9 +1,101 @@
 #!/bin/busybox sh
+# Minimal initramfs rescue environment. Arch Linux ARM lives on a separate
+# ext4 partition; it is deliberately not embedded in the 64 MiB boot image.
+
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-/bin/busybox mount -t proc proc /proc
-mount -t sysfs sys /sys
-mount -t devtmpfs dev /dev
-dmesg -n 4
-{ echo; echo "=== M168 MAINLINE OK: $(uname -r) ==="; cat /proc/partitions; } > /dev/tty1
-echo "M168 init reached" > /dev/kmsg
-while true; do setsid sh -c 'exec sh -l </dev/tty1 >/dev/tty1 2>&1'; sleep 1; done
+BB=/bin/busybox
+
+$BB mount -t proc proc /proc
+$BB mount -t sysfs sysfs /sys
+$BB mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+$BB mkdir -p /newroot /dev/pts /dev/shm
+$BB mount -t devpts -o gid=5,mode=620 devpts /dev/pts 2>/dev/null || true
+$BB mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm 2>/dev/null || true
+
+ROOT_SPEC=
+ROOT_FSTYPE=ext4
+for arg in $($BB cat /proc/cmdline); do
+    case "$arg" in
+        root=*) ROOT_SPEC=${arg#root=} ;;
+        rootfstype=*) ROOT_FSTYPE=${arg#rootfstype=} ;;
+    esac
+done
+
+resolve_root() {
+    case "$ROOT_SPEC" in
+        PARTUUID=*)
+            wanted=${ROOT_SPEC#PARTUUID=}
+            wanted=$(echo "$wanted" | $BB tr '[:upper:]' '[:lower:]')
+            for node in /sys/class/block/mmcblk*p* /sys/class/block/nvme*n*p*; do
+                [ -r "$node/uevent" ] || continue
+                got=$($BB sed -n 's/^PARTUUID=//p' "$node/uevent" | $BB tr '[:upper:]' '[:lower:]')
+                if [ "$got" = "$wanted" ]; then
+                    echo "/dev/${node##*/}"
+                    return 0
+                fi
+            done
+            ;;
+        UUID=*|LABEL=*)
+            # This rescue init intentionally resolves PARTUUID only. Use a
+            # stable /dev path or PARTUUID for the first bring-up.
+            ;;
+        /dev/*)
+            echo "$ROOT_SPEC"
+            return 0
+            ;;
+    esac
+    return 1
+}
+
+if [ -n "$ROOT_SPEC" ]; then
+    echo "[A03] waiting for root device: $ROOT_SPEC"
+    tries=0
+    ROOT_DEV=
+    while [ "$tries" -lt 30 ]; do
+        ROOT_DEV=$(resolve_root 2>/dev/null || true)
+        [ -n "$ROOT_DEV" ] && [ -b "$ROOT_DEV" ] && break
+        ROOT_DEV=
+        tries=$((tries + 1))
+        $BB sleep 1
+    done
+
+    if [ -n "$ROOT_DEV" ] && $BB mount -t "$ROOT_FSTYPE" -o rw "$ROOT_DEV" /newroot; then
+        [ -x /newroot/sbin/init ] || {
+            echo "[A03] $ROOT_DEV mounted, but /sbin/init is missing"
+            $BB umount /newroot
+            ROOT_DEV=
+        }
+        if [ -n "$ROOT_DEV" ]; then
+            echo "[A03] switching to $ROOT_DEV ($ROOT_FSTYPE)"
+            exec $BB switch_root /newroot /sbin/init
+        fi
+    else
+        echo "[A03] cannot mount root=$ROOT_SPEC ($ROOT_FSTYPE); entering rescue shell"
+    fi
+fi
+
+# Keep the complete probe log for diagnosis, but hide noisy SDHCI register
+# dumps from the framebuffer console. The kernel ring buffer stays intact;
+# loglevel=2 in bootargs suppresses error-level dumps on screen.
+$BB mkdir -p /tmp
+$BB dmesg > /tmp/boot-dmesg.log 2>/dev/null || true
+$BB dmesg -n 2 2>/dev/null || true
+
+echo
+echo "=== A03 Core mainline rescue: $(uname -r) ==="
+echo "Detected block devices:"
+cat /proc/partitions
+for node in /sys/class/block/mmcblk* /sys/class/block/nvme*n*; do
+    [ -r "$node/uevent" ] || continue
+    echo "--- ${node##*/} ---"
+    $BB cat "$node/uevent"
+done
+[ -r /proc/cmdline ] && echo "cmdline: $(cat /proc/cmdline)"
+echo "Kernel log saved: /tmp/boot-dmesg.log"
+echo "Inspect: grep -iE 'mmc|sdhci|timeout|error' /tmp/boot-dmesg.log"
+echo "Type 'exit' to restart the rescue shell."
+
+while true; do
+    $BB setsid sh -c 'exec sh -l </dev/tty1 >/dev/tty1 2>&1' || true
+    $BB sleep 1
+done
