@@ -79,6 +79,7 @@ curl -fL --retry 3 \
 sudo rm -rf "$INITRAMFS_ROOT"
 sudo mkdir -p "$INITRAMFS_ROOT"
 sudo bsdtar -xpf "$TOP/$RESCUE_ROOTFS" -C "$INITRAMFS_ROOT"
+sudo chown -R "$(id -u):$(id -g)" "$INITRAMFS_ROOT"
 
 cat > "$TOP/initramfs-init" <<'INIT'
 #!/bin/busybox sh
