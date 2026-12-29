@@ -312,14 +312,14 @@ make defconfig
 for s in $(sed -n 's/^config \(ARCH_[A-Z0-9_]*\)$/\1/p' arch/arm64/Kconfig.platforms); do
     [[ "$s" == ARCH_SPRD ]] || scripts/config -d "$s"
 done
- scripts/config -e ARCH_SPRD \
+# This kernel exposes only the device-side CDC ACM console; disable USB host mode.
+scripts/config -e ARCH_SPRD \
     -e SPRD_COMMON_CLK -e SPRD_SC9863A_CLK -e SPRD_TIMER \
     -e MMC -e MMC_BLOCK -e MMC_SDHCI -e MMC_SDHCI_PLTFM -e MMC_SDHCI_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
     -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
-    # This kernel exposes only the device-side CDC ACM console; disable USB host mode.
     -e USB_SUPPORT -d USB -e HAS_DMA -e USB_GADGET -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
     -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e USB_MUSB_SPRD -e MUSB_PIO_ONLY -e REGULATOR \
