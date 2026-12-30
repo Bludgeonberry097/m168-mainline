@@ -49,9 +49,10 @@ const char *cts_test_item_str(int test_item)
 #define RAWDATA_BUFFER_SIZE(cts_dev) \
         (cts_dev->fwdata.rows * cts_dev->fwdata.cols * 2)
 
+#define CTS_BLACK_SCREEN_TEST_ABANDON_FRAMES    10
+
 #ifdef CONFIG_CTS_GESTURE_TEST
 struct blacktest_time blacktest_time_ms;
-#define CTS_BLACK_SCREEN_TEST_ABANDON_FRAMES    10
 
 int parse_black_selftest_dt(struct cts_oem_data * oem_data, struct device_node * np)
 {
