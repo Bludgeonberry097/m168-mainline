@@ -1,14 +1,6 @@
 name: build
 
 on:
-  push:
-    branches:
-      - userdata-test
-    paths:
-      - 'build.sh'
-      - 'prepare-rootfs.sh'
-      - 'userspace/**'
-      - 'a032f.dts'
   workflow_dispatch:
     inputs:
       kernel_version:
@@ -34,7 +26,7 @@ jobs:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_COMPILERCHECK: content
       KVER: ${{ inputs.kernel_version || '6.18' }}
-      USERDATA_SIZE_BYTES: ${{ github.event_name == 'push' && '26755444736' || inputs.userdata_size_bytes }}
+      USERDATA_SIZE_BYTES: ${{ inputs.userdata_size_bytes }}
       ARCH_ROOTFS_CACHE_DIR: ${{ github.workspace }}/.cache/archlinuxarm
 
     steps:
@@ -67,7 +59,7 @@ jobs:
           ccache --show-config
 
       - name: Restore Arch Linux ARM rootfs cache
-        if: ${{ github.event_name == 'push' || inputs.userdata_size_bytes != '' }}
+        if: ${{ inputs.userdata_size_bytes != '' }}
         uses: actions/cache@v4
         with:
           path: .cache/archlinuxarm
@@ -95,7 +87,7 @@ jobs:
             a032f.dtb
 
       - name: Upload Arch userdata image
-        if: ${{ github.event_name == 'push' || inputs.userdata_size_bytes != '' }}
+        if: ${{ inputs.userdata_size_bytes != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: a03core-arch-userdata-${{ github.run_number }}
