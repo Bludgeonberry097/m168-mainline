@@ -34,7 +34,9 @@ int cts_driver_suspend(struct chipone_ts_data *cts_data)
     int ret;
 
     cts_info("Suspend");
+#ifdef CONFIG_SPRD_SYSFS_SUSPEND_RESUME
 	cts_data->suspend = true;
+#endif
 
     cts_lock_device(&cts_data->cts_dev);
     ret = cts_suspend_device(&cts_data->cts_dev);
@@ -84,7 +86,9 @@ int cts_driver_resume(struct chipone_ts_data *cts_data)
     int ret;
 
     cts_info("Resume");
+#ifdef CONFIG_SPRD_SYSFS_SUSPEND_RESUME
 	cts_data->suspend = false;
+#endif
 
 #ifdef CFG_CTS_GESTURE
     if (cts_is_gesture_wakeup_enabled(&cts_data->cts_dev) || tp_gesture) {
