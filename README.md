@@ -79,7 +79,7 @@ When the workflow receives a non-empty userdata size (the A03 Core value is
 at the filesystem root. The image is intended for the GPT partition named
 `userdata`; flashing it replaces that partition's contents.
 
-The rootfs uses **systemd**. BusyBox in the embedded initramfs only discovers
+The rootfs uses **systemd as PID 1**, with `multi-user.target` as its default target. BusyBox in the embedded initramfs only discovers
 and mounts userdata, then calls `switch_root`. The Arch rootfs starts the
 normal systemd PID 1 and enables `getty@tty1` for the framebuffer console and
 `serial-getty@ttyGS0` for the USB CDC ACM console when that unit is present.
@@ -87,9 +87,9 @@ normal systemd PID 1 and enables `getty@tty1` for the framebuffer console and
 The default interactive account is `a3core`, password `root` (lab-only,
 change it before exposing the device to an untrusted network). Fastfetch runs
 in interactive shells. `a03-fbsoftkbd` draws a QWERTY keyboard on tty1 and
-injects keystrokes via uinput; it requires a working framebuffer and an input
-device named `touchpanel`.
-
+injects keystrokes via uinput; it requires a working framebuffer and a direct multitouch
+evdev device (`INPUT_PROP_DIRECT` plus `ABS_MT_POSITION_X/Y`). Detection is by input
+capabilities, not by device name, so multiple touchscreen backends can share it.
 ## Touchscreen status
 
 The A03 Core vendor CTS source maps HWID `0x991110` and FWID `0x9954` to
