@@ -69,7 +69,7 @@ fi
 command -v "${CROSS_COMPILE}gcc" >/dev/null 2>&1 \
     || fail "Cross compiler not found: ${CROSS_COMPILE}gcc"
 
-# The on-screen keyboard is a small static AArch64 userspace helper.
+# Build the native-pixel fbdev keyboard overlay with a virtual uinput keyboard.
 "${CROSS_COMPILE}gcc" -std=gnu11 -O2 -Wall -Wextra -Werror -static -s \
     "$TOP/userspace/a03-fbsoftkbd.c" -o "$TOP/a03-fbsoftkbd"
 
@@ -300,6 +300,7 @@ chmod 0755 "$TOP/initramfs-init"
 sudo install -o root -g root -m 0755 "$TOP/initramfs-init" "$INITRAMFS_ROOT/init"
 sudo install -D -o root -g root -m 0755 "$TOP/usb-acm-init.sh" "$INITRAMFS_ROOT/usr/local/sbin/a03-usb-acm"
 sudo install -D -o root -g root -m 0755 "$TOP/a03-fbsoftkbd" "$INITRAMFS_ROOT/usr/local/bin/a03-fbsoftkbd"
+test -x "$INITRAMFS_ROOT/usr/local/bin/a03-fbsoftkbd" || fail "Could not install framebuffer keyboard into Alpine initramfs"
 test -x "$INITRAMFS_ROOT/bin/busybox" || fail "Alpine rescue rootfs does not contain /bin/busybox"
 
 printf 'dir /dev 755 0 0\nnod /dev/console 600 0 0 c 5 1\n' > "$TOP/nodes.txt"
