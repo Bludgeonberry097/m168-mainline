@@ -15,10 +15,17 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#define TOUCH_NAME "touchpanel"
 #define CONSOLE "/dev/tty1"
 #define FBDEV "/dev/fb0"
 #define UINPUT "/dev/uinput"
+
+#define A03_BITS_PER_LONG (8U * sizeof(unsigned long))
+#define A03_BITS_TO_LONGS(n) (((n) + A03_BITS_PER_LONG - 1U) / A03_BITS_PER_LONG)
+
+static bool a03_test_bit(unsigned int bit, const unsigned long *map)
+{
+    return (map[bit / A03_BITS_PER_LONG] & (1UL << (bit % A03_BITS_PER_LONG))) != 0;
+}
 #define ROWS 5
 enum { ACT_KEY, ACT_SHIFT, ACT_BACKSPACE, ACT_SPACE, ACT_ENTER, ACT_SYMBOLS };
 struct key { const char *label, *shift_label; unsigned short code; float width; int action; bool force_shift; };
@@ -224,12 +231,24 @@ static int find_touch(struct input_absinfo *xi, struct input_absinfo *yi)
     if(!dir) return -1;
     while((entry=readdir(dir))!=NULL) {
         char path[512],name[256]={0};
+        unsigned long prop_bits[A03_BITS_TO_LONGS(INPUT_PROP_MAX + 1)]={0};
+        unsigned long ev_bits[A03_BITS_TO_LONGS(EV_MAX + 1)]={0};
+        unsigned long abs_bits[A03_BITS_TO_LONGS(ABS_MAX + 1)]={0};
         int fd;
         if(strncmp(entry->d_name,"event",5)!=0) continue;
         snprintf(path,sizeof(path),"/dev/input/%s",entry->d_name);
         fd=open(path,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
         if(fd<0) continue;
-        if(ioctl(fd,EVIOCGNAME(sizeof(name)),name)<0 || strcasestr(name,TOUCH_NAME)==NULL) {
+        if(ioctl(fd,EVIOCGNAME(sizeof(name)),name)<0 ||
+           ioctl(fd,EVIOCGPROP(sizeof(prop_bits)),prop_bits)<0 ||
+           ioctl(fd,EVIOCGBIT(0,sizeof(ev_bits)),ev_bits)<0 ||
+           ioctl(fd,EVIOCGBIT(EV_ABS,sizeof(abs_bits)),abs_bits)<0) {
+            close(fd); continue;
+        }
+        if(!a03_test_bit(INPUT_PROP_DIRECT,prop_bits) ||
+           !a03_test_bit(EV_ABS,ev_bits) ||
+           !a03_test_bit(ABS_MT_POSITION_X,abs_bits) ||
+           !a03_test_bit(ABS_MT_POSITION_Y,abs_bits)) {
             close(fd); continue;
         }
         if(ioctl(fd,EVIOCGABS(ABS_MT_POSITION_X),xi)<0 ||
@@ -238,7 +257,8 @@ static int find_touch(struct input_absinfo *xi, struct input_absinfo *yi)
             close(fd); continue;
         }
         closedir(dir);
-        fprintf(stderr,"[a03-softkbd] %s X=%d..%d Y=%d..%d\n",path,xi->minimum,xi->maximum,yi->minimum,yi->maximum);
+        fprintf(stderr,"[a03-softkbd] selected %s (%s) X=%d..%d Y=%d..%d\\n",
+                path,name,xi->minimum,xi->maximum,yi->minimum,yi->maximum);
         return fd;
     }
     closedir(dir);
