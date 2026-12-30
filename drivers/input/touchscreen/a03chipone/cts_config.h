@@ -34,4 +34,6 @@
 
 #define CFG_CTS_MAX_TOUCH_NUM 10
 
+#include "cts_plat_a03_config.h"
+
 #endif
