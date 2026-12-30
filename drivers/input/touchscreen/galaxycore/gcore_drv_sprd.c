@@ -82,7 +82,7 @@ EXPORT_SYMBOL(gcore_ges_irq_disable);
 
 #endif
 
-void gcore_suspend(void)
+static void gcore_suspend(void)
 {
 	struct gcore_dev *gdev = fn_data.gdev;
 
@@ -108,7 +108,7 @@ void gcore_suspend(void)
 
 }
 
-void gcore_resume(void)
+static void gcore_resume(void)
 {
 	struct gcore_dev *gdev = fn_data.gdev;
 
