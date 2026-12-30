@@ -15,6 +15,7 @@
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/of_address.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
@@ -34,8 +35,8 @@
 #define SPRD_AON_APB_APB_RST2                 0x0130
 #define SPRD_AP_AHB_AHB_EB                    0x0000
 #define SPRD_AP_AHB_AHB_RST                   0x0004
-#define SPRD_AP_AHB_OTG_PHY_TEST              0x3024
-#define SPRD_AP_AHB_OTG_PHY_CTRL              0x3028
+#define SPRD_USB_PHY_TEST                    0x3024
+#define SPRD_USB_PHY_CTRL                    0x3028
 #define SPRD_ANLG_USB20_UTMI_CTL1             0x009c
 #define SPRD_ANLG_USB20_TRIMMING              0x00a8
 
@@ -62,6 +63,7 @@ struct sprd_musb {
 	struct regmap *aon_apb;
 	struct regmap *ap_ahb;
 	struct regmap *anlg_g4;
+	void __iomem *phy_base;
 	struct regulator *vdd;
 	u32 vdd_uv;
 	bool vdd_enabled;
@@ -142,11 +144,12 @@ static int sprd_musb_phy_init(struct usb_phy *phy)
 	if (ret)
 		goto err_vdd;
 
-	ret = regmap_update_bits(glue->ap_ahb, SPRD_AP_AHB_OTG_PHY_TEST,
-				 SPRD_OTG_VBUS_VALID_PHYREG,
-				 SPRD_OTG_VBUS_VALID_PHYREG);
-	if (ret)
-		goto err_vdd;
+	{
+		u32 val = readl_relaxed(glue->phy_base + SPRD_USB_PHY_TEST);
+
+		val |= SPRD_OTG_VBUS_VALID_PHYREG;
+		writel_relaxed(val, glue->phy_base + SPRD_USB_PHY_TEST);
+	}
 
 	ret = regmap_update_bits(glue->anlg_g4, SPRD_ANLG_USB20_UTMI_CTL1,
 				 SPRD_USB20_VBUSVLDEXT |
@@ -156,10 +159,12 @@ static int sprd_musb_phy_init(struct usb_phy *phy)
 	if (ret)
 		goto err_vdd;
 
-	ret = regmap_update_bits(glue->ap_ahb, SPRD_AP_AHB_OTG_PHY_CTRL,
-				 SPRD_UTMI_WIDTH_16, SPRD_UTMI_WIDTH_16);
-	if (ret)
-		goto err_vdd;
+	{
+		u32 val = readl_relaxed(glue->phy_base + SPRD_USB_PHY_CTRL);
+
+		val |= SPRD_UTMI_WIDTH_16;
+		writel_relaxed(val, glue->phy_base + SPRD_USB_PHY_CTRL);
+	}
 
 	ret = regmap_update_bits(glue->anlg_g4, SPRD_ANLG_USB20_TRIMMING,
 				 SPRD_USB20_TUNEHSAMP, SPRD_USB20_TUNEHSAMP);
@@ -186,8 +191,12 @@ static void sprd_musb_phy_shutdown(struct usb_phy *phy)
 	if (!glue->phy_inited)
 		return;
 
-	regmap_update_bits(glue->ap_ahb, SPRD_AP_AHB_OTG_PHY_TEST,
-			   SPRD_OTG_VBUS_VALID_PHYREG, 0);
+	{
+		u32 val = readl_relaxed(glue->phy_base + SPRD_USB_PHY_TEST);
+
+		val &= ~SPRD_OTG_VBUS_VALID_PHYREG;
+		writel_relaxed(val, glue->phy_base + SPRD_USB_PHY_TEST);
+	}
 	regmap_update_bits(glue->anlg_g4, SPRD_ANLG_USB20_UTMI_CTL1,
 			   SPRD_USB20_VBUSVLDEXT, 0);
 	regmap_update_bits(glue->aon_apb, SPRD_AON_APB_PWR_CTRL,
@@ -286,6 +295,21 @@ static int sprd_musb_probe(struct platform_device *pdev)
 	if (IS_ERR(glue->core_clk))
 		return dev_err_probe(dev, PTR_ERR(glue->core_clk),
 				     "failed to get MUSB core clock\n");
+
+	{
+		struct device_node *phy_np;
+
+		phy_np = of_parse_phandle(dev->of_node, "usb-phy", 0);
+		if (!phy_np)
+			return dev_err_probe(dev, -EINVAL,
+					     "missing usb-phy phandle\n");
+
+		glue->phy_base = devm_of_iomap(dev, phy_np, 0, NULL);
+		of_node_put(phy_np);
+		if (IS_ERR(glue->phy_base))
+			return dev_err_probe(dev, PTR_ERR(glue->phy_base),
+					     "failed to map SharkL3 USB PHY registers\n");
+	}
 
 	ret = clk_prepare_enable(glue->core_clk);
 	if (ret)
