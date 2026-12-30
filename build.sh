@@ -107,7 +107,7 @@ mkdir -p "$INITRAMFS_ROOT/etc/init.d" \
          "$INITRAMFS_ROOT/etc/runlevels/default" \
          "$INITRAMFS_ROOT/run"
 
-cat > "$INITRAMFS_ROOT/etc/rc.conf" <<'RC'
+sudo cat > "$INITRAMFS_ROOT/etc/rc.conf" <<'RC'
 rc_default_runlevel="default"
 rc_sys=""
 RC
