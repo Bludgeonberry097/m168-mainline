@@ -223,7 +223,7 @@ static int find_touch(struct input_absinfo *xi, struct input_absinfo *yi)
     struct dirent *entry;
     if(!dir) return -1;
     while((entry=readdir(dir))!=NULL) {
-        char path[256],name[256]={0};
+        char path[512],name[256]={0};
         int fd;
         if(strncmp(entry->d_name,"event",5)!=0) continue;
         snprintf(path,sizeof(path),"/dev/input/%s",entry->d_name);
