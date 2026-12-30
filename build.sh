@@ -131,7 +131,7 @@ report_hw_status() {
             input_name=$($BB cat "$input/name" 2>/dev/null)
             echo "${input##*/}: $input_name"
             case "$input_name" in
-                *[Tt]ouch*|*[Tt]ouchscreen*|*[Pp]anel*|*[Dd]igitizer*|*[Ss]ynaptics*|*[Ff]ocal*|*[Gg]oodix*|*[Nn]ovatek*|*[Cc]hipone*|*[Nn][Vv][Tt]*|*[Ff][Tt][Ss]*|*[Gg]core*)
+                *[Tt]ouch*|*[Tt]ouchscreen*|*[Pp]anel*|*[Dd]igitizer*|*[Ss]ynaptics*|*[Ff]ocal*|*[Gg]oodix*|*[Nn]ovatek*|*[Cc]hipone*|*[Nn][Vv][Tt]*|*[Ff][Tt][Ss]*)
                     touch_found=1
                     ;;
             esac
