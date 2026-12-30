@@ -74,6 +74,13 @@ jobs:
         if: always()
         run: ccache --show-stats || true
 
+      # A release asset must be under 2 GiB. zip splits into .z01, .z02... only if needed.
+      - name: Pack userdata image
+        if: ${{ inputs.userdata_size_bytes != '' }}
+        run: |
+          zip -9 -s 1900m userdata.zip userdata.img userdata.img.sha256
+          ls -l userdata.z*
+
       - name: Upload kernel artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -93,9 +100,7 @@ jobs:
           name: a03core-arch-userdata-${{ github.run_number }}
           if-no-files-found: error
           compression-level: 0
-          path: |
-            userdata.img
-            userdata.img.sha256
+          path: userdata.z*
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -109,7 +114,6 @@ jobs:
             boot-mainline-odin.tar
             kernel.config
             a032f.dtb
-            userdata.img
-            userdata.img.sha256
+            userdata.z*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
