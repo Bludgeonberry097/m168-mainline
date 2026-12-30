@@ -1,6 +1,9 @@
 name: build
 
 on:
+  push:
+    branches:
+      - userdata-test
   workflow_dispatch:
     inputs:
       kernel_version:
