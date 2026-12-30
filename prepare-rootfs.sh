@@ -120,6 +120,8 @@ if (( ${#PKGS[@]} )); then
         umount -R "$ROOTFS" 2>/dev/null || umount -R -l "$ROOTFS"
     }
     mount --bind "$ROOTFS" "$ROOTFS"   # pacman wants / to be a mount point
+    # Without this the chroot mounts also propagate under the bind mount and stay there.
+    mount --make-rprivate "$ROOTFS"
     trap 'cleanup_chroot; rm -rf "$FASTFETCH_STAGE"' EXIT
     mount -t proc proc "$ROOTFS/proc"
     mount -t sysfs sysfs "$ROOTFS/sys"
@@ -139,6 +141,9 @@ if (( ${#PKGS[@]} )); then
     rm -f "$ROOTFS/etc/resolv.conf"
     mv "$ROOTFS/etc/resolv.conf.a03" "$ROOTFS/etc/resolv.conf"
     cleanup_chroot
+    if grep -qF " $(realpath "$ROOTFS")/" /proc/self/mountinfo; then
+        fail "Mounts are still present under $ROOTFS"
+    fi
     trap 'rm -rf "$FASTFETCH_STAGE"' EXIT
     echo "[ROOTFS] Installed extra packages: ${PKGS[*]}"
 fi

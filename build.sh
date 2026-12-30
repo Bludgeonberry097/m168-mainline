@@ -643,7 +643,7 @@ if [[ -n "$USERDATA_SIZE_BYTES" ]]; then
     gpg --batch --homedir "$GNUPGHOME" --verify "$ARCH_SIGNATURE" "$ARCH_TARBALL"
 
     ARCH_ROOTFS_DIR="$TOP/arch-rootfs"
-    sudo rm -rf "$ARCH_ROOTFS_DIR"
+    sudo rm -rf --one-file-system "$ARCH_ROOTFS_DIR"
     sudo mkdir -p "$ARCH_ROOTFS_DIR"
     sudo bsdtar -xpf "$ARCH_TARBALL" -C "$ARCH_ROOTFS_DIR"
 
@@ -697,7 +697,7 @@ UNIT
     chmod 0644 "$SPARSE_IMAGE"
     sha256sum "$SPARSE_IMAGE" > "$SPARSE_IMAGE.sha256"
     rm -f "$RAW_IMAGE"
-    sudo rm -rf "$ARCH_ROOTFS_DIR"
+    sudo rm -rf --one-file-system "$ARCH_ROOTFS_DIR"
 
     echo "Created Android sparse ext4 image: $SPARSE_IMAGE"
     echo "Logical userdata size: $USERDATA_SIZE_BYTES bytes"
