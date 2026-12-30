@@ -2,7 +2,7 @@
 
 config TOUCHSCREEN_GALAXYCORE
 	bool "GalaxyCore GC7202 SPI touchscreen"
-	depends on SPI && GPIOLIB && OF && INPUT
+	depends on SPI && GPIOLIB && OF_GPIO && INPUT
 	select INPUT_MT
 	help
 	  Enable the GalaxyCore GC7202 SPI touchscreen controller.
