@@ -27,10 +27,6 @@
 #include <linux/kthread.h>
 #include <linux/slab.h>
 #include <linux/sched.h>
-#ifdef CONFIG_DRM
-#include <drm/drm_panel.h>
-struct drm_panel *gcore_active_panel;
-#endif
 
 #define GTP_TRANS_X(x, tpd_x_res, lcm_x_res)     (((x)*(lcm_x_res))/(tpd_x_res))
 #define GTP_TRANS_Y(y, tpd_y_res, lcm_y_res)     (((y)*(lcm_y_res))/(tpd_y_res))
@@ -87,7 +83,7 @@ EXPORT_SYMBOL(gcore_new_function_unregister);
 
 #endif
 
-void gcore_irq_enable(struct gcore_dev *gdev)
+static void gcore_irq_enable(struct gcore_dev *gdev)
 {
 	unsigned long flags;
 
@@ -108,7 +104,7 @@ void gcore_irq_enable(struct gcore_dev *gdev)
 
 }
 
-void gcore_irq_disable(struct gcore_dev *gdev)
+static void gcore_irq_disable(struct gcore_dev *gdev)
 {
 	unsigned long flags;
 
@@ -130,12 +126,11 @@ void gcore_irq_disable(struct gcore_dev *gdev)
 }
 
 #ifndef CONFIG_TOUCH_DRIVER_RUN_ON_MTK_PLATFORM
-int gcore_get_gpio_info(struct gcore_dev *gdev, struct device_node *node)
+static int gcore_get_gpio_info(struct gcore_dev *gdev, struct device_node *node)
 {
-	enum of_gpio_flags flags;
 	int ret;
 
-	gdev->irq_gpio = of_get_named_gpio_flags(node, "irq-gpio", 0, &flags);
+	gdev->irq_gpio = of_get_named_gpio(node, "irq-gpio", 0);
 	if (gdev->irq_gpio == -EPROBE_DEFER)
 		return -EPROBE_DEFER;
 	if (!gpio_is_valid(gdev->irq_gpio))
@@ -145,7 +140,7 @@ int gcore_get_gpio_info(struct gcore_dev *gdev, struct device_node *node)
 		return ret;
 	gdev->irq_gpio_requested = true;
 
-	gdev->rst_gpio = of_get_named_gpio_flags(node, "rst-gpio", 0, &flags);
+	gdev->rst_gpio = of_get_named_gpio(node, "rst-gpio", 0);
 	if (gdev->rst_gpio == -EPROBE_DEFER)
 		return -EPROBE_DEFER;
 	if (!gpio_is_valid(gdev->rst_gpio))
@@ -157,7 +152,7 @@ int gcore_get_gpio_info(struct gcore_dev *gdev, struct device_node *node)
 	return 0;
 }
 
-void gcore_free_gpio(struct gcore_dev *gdev)
+static void gcore_free_gpio(struct gcore_dev *gdev)
 {
 	if (gdev->rst_gpio_requested) {
 		gpio_free(gdev->rst_gpio);
@@ -171,82 +166,7 @@ void gcore_free_gpio(struct gcore_dev *gdev)
 
 #endif
 
-#ifdef CONFIG_DRM
-int gcore_ts_check_dt(struct device_node *np)
-{
-	int i;
-	int count;
-	struct device_node *node;
-	struct drm_panel *panel;
-
-	count = of_count_phandle_with_args(np, "panel", NULL);
-	if (count <= 0)
-		return 0;
-
-	for (i = 0; i < count; i++) {
-		node = of_parse_phandle(np, "panel", i);
-		panel = of_drm_find_panel(node);
-		of_node_put(node);
-		if (!IS_ERR(panel)) {
-			gcore_active_panel = panel;
-			GTP_DEBUG("%s:find\n", __func__);
-			return 0;
-		}
-	}
-
-	GTP_ERROR("%s: not find\n", __func__);
-	return -ENODEV;
-}
-
-int gcore_ts_check_default_tp(struct device_node *dt, const char *prop)
-{
-	const char **gcore_active_tp = NULL;
-	int count = 0;
-	int tmp = 0;
-	int score = 0;
-	const char *active;
-	int ret = 0;
-	int i = 0;
-
-	count = of_property_count_strings(dt->parent, prop);
-	if (count <= 0 || count > 3)
-		return -ENODEV;
-
-	gcore_active_tp = kcalloc(count, sizeof(char *), GFP_KERNEL);
-	if (!gcore_active_tp) {
-		GTP_ERROR("Goodix alloc failed\n");
-		return -ENOMEM;
-	}
-
-	ret = of_property_read_string_array(dt->parent, prop, gcore_active_tp, count);
-	if (ret < 0) {
-		GTP_ERROR("fail to read %s %d\n", prop, ret);
-		ret = -ENODEV;
-		goto out;
-	}
-
-	for (i = 0; i < count; i++) {
-		active = gcore_active_tp[i];
-		if (active != NULL) {
-			tmp = of_device_is_compatible(dt, active);
-			if (tmp > 0)
-				score++;
-		}
-	}
-
-	if (score <= 0) {
-		GTP_ERROR("not match this driver\n");
-		ret = -ENODEV;
-		goto out;
-	}
-	ret = 0;
-out:
-	kfree(gcore_active_tp);
-	return ret;
-}
-#endif
-
-int gcore_get_dts_info(struct gcore_dev *gdev)
+static int gcore_get_dts_info(struct gcore_dev *gdev)
 {
 #if defined(CONFIG_TOUCH_DRIVER_RUN_ON_SPRD_PLATFORM)
 	struct device_node *node = gdev->bus_device->dev.of_node;
@@ -258,7 +178,7 @@ int gcore_get_dts_info(struct gcore_dev *gdev)
 #endif
 }
 
-int gcore_input_device_init(struct gcore_dev *gdev)
+static int gcore_input_device_init(struct gcore_dev *gdev)
 {
 	int ret;
 
@@ -295,7 +215,7 @@ int gcore_input_device_init(struct gcore_dev *gdev)
 	return 0;
 }
 
-void gcore_input_device_deinit(struct gcore_dev *gdev)
+static void gcore_input_device_deinit(struct gcore_dev *gdev)
 {
 	if (gdev->input_device) {
 		input_unregister_device(gdev->input_device);
@@ -303,7 +223,7 @@ void gcore_input_device_deinit(struct gcore_dev *gdev)
 	}
 }
 
-void gcore_touch_down(struct input_dev *dev, s32 x, s32 y, u8 id)
+static void gcore_touch_down(struct input_dev *dev, s32 x, s32 y, u8 id)
 {
 #ifdef CONFIG_ENABLE_TYPE_B_PROCOTOL
 	input_mt_slot(dev, id);
@@ -322,7 +242,7 @@ void gcore_touch_down(struct input_dev *dev, s32 x, s32 y, u8 id)
 #endif
 }
 
-void gcore_touch_up(struct input_dev *dev, u8 id)
+static void gcore_touch_up(struct input_dev *dev, u8 id)
 {
 #ifdef CONFIG_ENABLE_TYPE_B_PROCOTOL
 	input_mt_slot(dev, id);
@@ -437,7 +357,7 @@ static u8 Cal8bitsChecksum(u8 *array, u16 length)
 	return (u8) (((~s32Checksum) + 1) & 0xFF);
 }
 
-int gcore_hostdownload_esd_protect(struct gcore_dev *gdev)
+static int gcore_hostdownload_esd_protect(struct gcore_dev *gdev)
 {
 	u8 *coor_data = &gdev->touch_data[0];
 	int sum = 0;
@@ -471,7 +391,7 @@ int gcore_hostdownload_esd_protect(struct gcore_dev *gdev)
 	return 0;
 }
 
-s32 gcore_touch_event_handler(struct gcore_dev *gdev)
+static s32 gcore_touch_event_handler(struct gcore_dev *gdev)
 {
 	u8 *coor_data = NULL;
 	s32 i = 0;
@@ -716,7 +636,7 @@ static int tpd_irq_registration(struct gcore_dev *gdev)
 	return 0;
 }
 
-void gcore_gpio_rst_output(int rst, int level)
+static void gcore_gpio_rst_output(int rst, int level)
 {
 
 	GTP_DEBUG("gpio rst = %d output level = %d", rst, level);
@@ -756,7 +676,7 @@ static int gcore_probe_device(void)
 	return 0;
 }
 
-s32 gcore_init(struct gcore_dev *gdev)
+static s32 gcore_init(struct gcore_dev *gdev)
 {
 	int data_size = DEMO_DATA_SIZE;
 
@@ -813,7 +733,7 @@ s32 gcore_init(struct gcore_dev *gdev)
 	return 0;
 }
 
-void gcore_deinit(struct gcore_dev *gdev)
+static void gcore_deinit(struct gcore_dev *gdev)
 {
 	struct gcore_exp_fn *exp_fn = NULL;
 	struct gcore_exp_fn *exp_fn_temp = NULL;
@@ -842,7 +762,7 @@ void gcore_deinit(struct gcore_dev *gdev)
 	
 }
 
-int gcore_touch_probe(struct gcore_dev *gdev)
+static int gcore_touch_probe(struct gcore_dev *gdev)
 {
 	int ret;
 
@@ -1069,7 +989,7 @@ static s32 gcore_spi_setup_xfer(struct spi_transfer *xfer, u32 len)
 
 }
 
- s32 gcore_spi_read(u8 *buffer, s32 len)
+static s32 gcore_spi_read(u8 *buffer, s32 len)
 {
 	struct spi_transfer transfer = { 0 };
 	struct spi_message msg;
@@ -1092,7 +1012,7 @@ static s32 gcore_spi_setup_xfer(struct spi_transfer *xfer, u32 len)
 	return ret;
 }
 
- s32 gcore_spi_write(const u8 *buffer, s32 len)
+static s32 gcore_spi_write(const u8 *buffer, s32 len)
 {
 	struct spi_transfer transfer = { 0 };
 	struct spi_message msg;
@@ -1190,7 +1110,7 @@ static void gcore_spi_remove(struct spi_device *slave)
 static const struct spi_device_id tpd_spi_id[] = {
 	{ GTP_DRIVER_NAME, 0 },
 	{ }
-}; = { GTP_DRIVER_NAME, 0 };
+};
 
 static struct spi_driver tpd_spi_driver = {
 	.probe = gcore_spi_probe,
