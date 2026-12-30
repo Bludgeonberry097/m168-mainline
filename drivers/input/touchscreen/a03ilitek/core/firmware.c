@@ -330,7 +330,6 @@ static int hex_file_open_convert(u8 open_file_method, u8 *pfw)
 	uint8_t *hex_buffer = NULL;
 	const struct firmware *fw = NULL;
 	struct file *f = NULL;
-	mm_segment_t old_fs;
 	loff_t pos = 0;
 
 	ipio_info("Open file method = %s\n", open_file_method ? "FILP_OPEN" : "REQUEST_FIRMWARE");
@@ -364,38 +363,8 @@ static int hex_file_open_convert(u8 open_file_method, u8 *pfw)
 			release_firmware(fw);
 			break;
 		case FILP_OPEN:
-			ipio_err("filp_open path %s \n", UPDATE_FW_PATH);
-			f = filp_open(UPDATE_FW_PATH, O_RDONLY, 0644);
-			if (ERR_ALLOC_MEM(f)) {
-				ipio_err("Failed to open the file at %ld.\n", PTR_ERR(f));
-				return -ENOMEM;
-			}
-
-			fsize = f->f_inode->i_size;
-			ipio_info("fsize = %d\n", fsize);
-			if (fsize <= 0) {
-				ipio_err("The size of file is invaild\n");
-				filp_close(f, NULL);
-				return -ENOMEM;
-			}
-
-			hex_buffer = vmalloc(fsize * sizeof(uint8_t));
-
-			if (ERR_ALLOC_MEM(hex_buffer)) {
-				ipio_err("Failed to allocate hex_buffer memory, %ld\n", PTR_ERR(hex_buffer));
-				filp_close(f, NULL);
-				return -ENOMEM;
-			}
-
-			/* ready to map user's memory to obtain data by reading files */
-			old_fs = get_fs();
-			set_fs(get_ds());
-			set_fs(KERNEL_DS);
-			pos = 0;
-			vfs_read(f, hex_buffer, fsize, &pos);
-			set_fs(old_fs);
-			filp_close(f, NULL);
-			break;
+			ipio_err("FILP_OPEN is disabled in the A03 mainline port; use request_firmware()\n");
+			return -EOPNOTSUPP;
 		default:
 			ipio_err("Unknown open file method, %d\n", open_file_method);
 			break;
@@ -635,7 +604,6 @@ int core_dump_flash(void)
 {
 	struct file *f = NULL;
 	uint8_t *hex_buffer = NULL;
-	mm_segment_t old_fs;
 	loff_t pos = 0;
 	u32 start_addr = 0x0, end_addr = 0x1FFFF;
 	int length;
@@ -659,12 +627,8 @@ int core_dump_flash(void)
 
 	tddi_read_flash(start_addr, end_addr, hex_buffer, length);
 
-	old_fs = get_fs();
-	set_fs(get_ds());
-	set_fs(KERNEL_DS);
 	pos = 0;
-	vfs_write(f, hex_buffer, length, &pos);
-	set_fs(old_fs);
+	if (kernel_write(f, hex_buffer, length, &pos) != length) ipio_err("Short write while dumping touchscreen flash\n");
 	filp_close(f, NULL);
 
 	ipio_info("dump flash success\n");
