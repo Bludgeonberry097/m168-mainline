@@ -102,6 +102,9 @@ $BB mount -t devpts -o gid=5,mode=620 devpts /dev/pts 2>/dev/null || true
 $BB mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm 2>/dev/null || true
 $BB dmesg -n 2 2>/dev/null || true
 
+# Print explicit framebuffer/touch discovery markers to the active console.
+report_hw_status
+
 # Report what the board actually brought up; unknown hardware is never marked OK.
 report_hw_status() {
     status_file=/tmp/a03-hw-status.log
