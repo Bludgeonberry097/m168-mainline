@@ -284,7 +284,7 @@ struct gcore_dev {
 	struct spi_device *bus_device;
 #endif
 
-	unsigned int touch_irq;
+	int touch_irq;
 	spinlock_t irq_flag_lock;
 	int irq_flag;
 	int tpd_flag;
