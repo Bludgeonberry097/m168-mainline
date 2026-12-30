@@ -58,7 +58,7 @@ int cts_driver_suspend(struct chipone_ts_data *cts_data)
 
 #ifdef CFG_CTS_GESTURE
     /* Enable IRQ wake if gesture wakeup enabled */
-    if (cts_is_gesture_wakeup_enabled(&cts_data->cts_dev) || tp_gesture) {
+    if (cts_is_gesture_wakeup_enabled(&cts_data->cts_dev)) {
         ret = cts_plat_enable_irq_wake(cts_data->pdata);
         if (ret) {
             cts_err("Enable IRQ wake failed %d(%s)",
@@ -91,7 +91,7 @@ int cts_driver_resume(struct chipone_ts_data *cts_data)
 #endif
 
 #ifdef CFG_CTS_GESTURE
-    if (cts_is_gesture_wakeup_enabled(&cts_data->cts_dev) || tp_gesture) {
+    if (cts_is_gesture_wakeup_enabled(&cts_data->cts_dev)) {
         ret = cts_plat_disable_irq_wake(cts_data->pdata);
         if (ret) {
             cts_warn("Disable IRQ wake failed %d(%s)",
