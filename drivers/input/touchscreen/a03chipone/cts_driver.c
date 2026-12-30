@@ -402,7 +402,7 @@ int cts_driver_probe(struct device *device, enum cts_bus_type bus_type)
     return 0;
 
 
-//err_deinit_earjack_detect:
+err_deinit_earjack_detect:
     cts_deinit_earjack_detect(cts_data);
     cts_deinit_charger_detect(cts_data);
     cts_plat_free_irq(cts_data->pdata);
