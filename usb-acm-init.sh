@@ -23,14 +23,23 @@ setup_gadget() {
     # Built-in controllers should register before init runs. Do not hold up
     # boot if the MUSB platform glue is absent or has failed to probe.
     udc_name=
-    for udc in /sys/class/udc/*; do
-        [ -e "$udc" ] || continue
-        udc_name=${udc##*/}
-        break
+    tries=0
+    # The MUSB platform device may finish probing after init starts. Wait
+    # for the UDC instead of making this a one-shot check at boot.
+    while [ "$tries" -lt 30 ]; do
+        for udc in /sys/class/udc/*; do
+            [ -e "$udc" ] || continue
+            udc_name=${udc##*/}
+            break
+        done
+        [ -n "$udc_name" ] && break
+        tries=$((tries + 1))
+        sleep 1
     done
 
     if [ -z "$udc_name" ]; then
-        log "no USB device controller registered; ACM will not enumerate yet"
+        log "no USB device controller registered after 30 seconds"
+        dmesg | grep -iE 'musb|usb|phy|regulator|clock' | tail -n 40
         return 1
     fi
 
