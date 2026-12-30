@@ -257,7 +257,7 @@ static int find_touch(struct input_absinfo *xi, struct input_absinfo *yi)
             close(fd); continue;
         }
         closedir(dir);
-        fprintf(stderr,"[a03-softkbd] selected %s (%s) X=%d..%d Y=%d..%d\\n",
+        fprintf(stderr,"[a03-softkbd] selected %s (%s) X=%d..%d Y=%d..%d\n",
                 path,name,xi->minimum,xi->maximum,yi->minimum,yi->maximum);
         return fd;
     }
@@ -360,7 +360,7 @@ int main(void)
         }
         touch_fd=find_touch(&xi,&yi);
         if(touch_fd<0) {
-            if(wait_count++%30==0) fprintf(stderr,"[a03-softkbd] waiting for touchscreen '%s'\n",TOUCH_NAME);
+            if(wait_count++%30==0) fprintf(stderr,"[a03-softkbd] waiting for a direct multitouch evdev device\n");
             close_uinput(); close(tty_fd); tty_fd=-1; sleep(2); continue;
         }
         wait_count=0;
