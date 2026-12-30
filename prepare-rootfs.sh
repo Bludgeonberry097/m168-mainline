@@ -3,8 +3,6 @@ set -euo pipefail
 
 ROOTFS="$1"
 CACHE_DIR="$2"
-SOFTKBD_BINARY="$3"
-SERVICE_FILE="$4"
 
 FASTFETCH_VERSION="2.73.1"
 FASTFETCH_URL="https://github.com/fastfetch-cli/fastfetch/releases/download/$FASTFETCH_VERSION/fastfetch-linux-aarch64-polyfilled.tar.gz"
@@ -17,8 +15,6 @@ fail() {
 
 [[ -d "$ROOTFS/etc" ]] || fail "Arch rootfs directory is missing /etc"
 [[ -x "$ROOTFS/usr/lib/systemd/systemd" ]] || fail "Arch Linux ARM rootfs must contain /usr/lib/systemd/systemd"
-[[ -x "$SOFTKBD_BINARY" ]] || fail "a03-fbsoftkbd binary missing"
-[[ -f "$SERVICE_FILE" ]] || fail "soft keyboard systemd unit missing"
 
 for tool in useradd usermod groupadd groupmod openssl curl sha256sum bsdtar install; do
     command -v "$tool" >/dev/null 2>&1 || fail "host tool '$tool' is missing"
@@ -99,23 +95,17 @@ install -d -o root -g root -m 0755 "$ROOTFS/etc/systemd/system"
     || fail "Arch rootfs is missing systemd multi-user.target"
 ln -sfn /usr/lib/systemd/system/multi-user.target "$ROOTFS/etc/systemd/system/default.target"
 
-install -D -o root -g root -m 0755 "$SOFTKBD_BINARY" "$ROOTFS/usr/local/bin/a03-fbsoftkbd"
-install -D -o root -g root -m 0644 "$SERVICE_FILE" "$ROOTFS/etc/systemd/system/a03-fbsoftkbd.service"
-
 if [[ -f "$ROOTFS/usr/lib/systemd/system/getty@.service" ]]; then
     install -d -m 0755 "$ROOTFS/etc/systemd/system/getty.target.wants"
     ln -sfn /usr/lib/systemd/system/getty@.service "$ROOTFS/etc/systemd/system/getty.target.wants/getty@tty1.service"
 else
-    fail "systemd getty@.service is missing; framebuffer login cannot be enabled"
+    fail "systemd getty@.service is missing; local login cannot be enabled"
 fi
 
 if [[ -f "$ROOTFS/usr/lib/systemd/system/serial-getty@.service" ]]; then
     install -d -m 0755 "$ROOTFS/etc/systemd/system/getty.target.wants"
     ln -sfn /usr/lib/systemd/system/serial-getty@.service "$ROOTFS/etc/systemd/system/getty.target.wants/serial-getty@ttyGS0.service"
 fi
-
-install -d -m 0755 "$ROOTFS/etc/systemd/system/multi-user.target.wants"
-ln -sfn /etc/systemd/system/a03-fbsoftkbd.service "$ROOTFS/etc/systemd/system/multi-user.target.wants/a03-fbsoftkbd.service"
 
 if [[ -x "$ROOTFS/usr/bin/sudo" ]]; then
     install -d -m 0750 "$ROOTFS/etc/sudoers.d"
@@ -126,4 +116,4 @@ fi
 echo "[ROOTFS] Fastfetch $FASTFETCH_VERSION installed"
 echo "[ROOTFS] Login account configured: a3core / root"
 echo "[ROOTFS] PID 1: systemd; default target: multi-user.target"
-echo "[ROOTFS] Enabled getty@tty1, serial-getty@ttyGS0 (if available), and a03-fbsoftkbd"
+echo "[ROOTFS] Enabled getty@tty1 and serial-getty@ttyGS0 (if available)"
