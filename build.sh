@@ -32,9 +32,6 @@ fail() {
 [[ -f "$TOP/usb-acm-init.sh" ]] || fail "Missing USB ACM helper: $TOP/usb-acm-init.sh"
 [[ -f "$TOP/drivers/usb/musb/musb_sprd.c" ]] || fail "Missing SharkL3 MUSB glue source"
 [[ -f "$TOP/drivers/gpio/gpio-plus-sprd.c" ]] || fail "Missing SharkL3 GPIO-PLUS source"
-[[ -f "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_main.c" ]] || fail "Missing GalaxyCore touch source"
-[[ -f "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_fw_update.c" ]] || fail "Missing GalaxyCore firmware updater"
-[[ -f "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_firmware.h" ]] || fail "Missing embedded GalaxyCore firmware"
 [[ -f "$TOP/shim.S" && -f "$TOP/pack.py" && -f "$TOP/header.bin" && -f "$TOP/stock.dtb" ]] \
     || fail "Missing boot packaging input (shim.S, pack.py, header.bin or stock.dtb)"
 
@@ -104,6 +101,52 @@ $BB mkdir -p /dev/pts /dev/shm /newroot /tmp
 $BB mount -t devpts -o gid=5,mode=620 devpts /dev/pts 2>/dev/null || true
 $BB mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm 2>/dev/null || true
 $BB dmesg -n 2 2>/dev/null || true
+
+# Report what the board actually brought up; unknown hardware is never marked OK.
+report_hw_status() {
+    status_file=/tmp/a03-hw-status.log
+    {
+        echo "=== A03 Core hardware status ==="
+        echo "Kernel: $(uname -r)"
+
+        if [ -e /dev/fb0 ] || [ -d /sys/class/graphics/fb0 ]; then
+            echo "[A03-HW] FRAMEBUFFER: PRESENT"
+            [ -r /proc/fb ] && cat /proc/fb
+        elif [ -e /dev/dri/card0 ] || [ -d /sys/class/drm/card0 ]; then
+            echo "[A03-HW] DRM: PRESENT; fbdev node not confirmed"
+        else
+            echo "[A03-HW] FRAMEBUFFER: NOT DETECTED"
+        fi
+
+        touch_found=0
+        echo "=== Input devices ==="
+        for input in /sys/class/input/input*; do
+            [ -r "$input/name" ] || continue
+            input_name=$($BB cat "$input/name" 2>/dev/null)
+            echo "${input##*/}: $input_name"
+            case "$input_name" in
+                *[Tt]ouch*|*[Tt]ouchscreen*|*[Pp]anel*|*[Dd]igitizer*|*[Ss]ynaptics*|*[Ff]ocal*|*[Gg]oodix*|*[Nn]ovatek*|*[Cc]hipone*|*[Nn][Vv][Tt]*|*[Ff][Tt][Ss]*)
+                    touch_found=1
+                    ;;
+            esac
+        done
+        if [ "$touch_found" -eq 1 ]; then
+            echo "[A03-HW] TOUCH INPUT: REGISTERED (inspect device name above)"
+        else
+            echo "[A03-HW] TOUCH INPUT: NOT IDENTIFIED (no matching input device name)"
+        fi
+
+        echo "=== SPI devices ==="
+        for spi in /sys/bus/spi/devices/spi*; do
+            [ -e "$spi" ] || continue
+            echo "--- ${spi##*/} ---"
+            [ -r "$spi/modalias" ] && $BB cat "$spi/modalias"
+            [ -r "$spi/uevent" ] && $BB cat "$spi/uevent"
+            [ -L "$spi/driver" ] && echo "driver: $($BB readlink "$spi/driver")"
+        done
+    } > "$status_file" 2>&1
+    $BB cat "$status_file"
+}
 
 # Configure CDC ACM as soon as a USB device controller (UDC) is registered.
 # The MUSB platform/PHY glue is a separate hardware bring-up step.
@@ -178,6 +221,9 @@ if [ -n "$ROOT_DEV" ]; then
                 $BB cp /tmp/usb-acm-setup.log /newroot/var/log/a03-usb-acm-setup.log
             fi
             $BB ls -la /sys/class/udc > /newroot/var/log/a03-udc-state.log 2>&1 || true
+            if [ -f /tmp/a03-hw-status.log ]; then
+                $BB cp /tmp/a03-hw-status.log /newroot/var/log/a03-hw-status.log
+            fi
 
             {
                 echo "=== /sys/class/graphics ==="
@@ -189,7 +235,7 @@ if [ -n "$ROOT_DEV" ]; then
                 echo "=== /proc/fb ==="
                 cat /proc/fb 2>&1 || true
                 echo "=== framebuffer and touch dmesg ==="
-                dmesg | grep -iE 'simpledrm|simple-framebuffer|fbcon|framebuffer|drm|dpu|dsi|galaxycore|gcore|touchpanel|spi' | tail -n 160
+                dmesg | grep -iE 'simpledrm|simple-framebuffer|fbcon|framebuffer|drm|dpu|dsi|touchpanel|touch|spi' | tail -n 160
             } > /newroot/var/log/a03-display-state.log 2>&1 || true
 
             # Move the initramfs API filesystems under the new root before switch_root.
@@ -331,31 +377,8 @@ if entry not in text:
 PY
 
 
-# Overlay the GC7202-only GalaxyCore touchscreen driver.
-mkdir -p drivers/input/touchscreen/galaxycore
-cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_main.c" drivers/input/touchscreen/galaxycore/
-cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_sprd.c" drivers/input/touchscreen/galaxycore/
-cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_common.h" drivers/input/touchscreen/galaxycore/
-cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_fw_update.c" drivers/input/touchscreen/galaxycore/
-cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_firmware.h" drivers/input/touchscreen/galaxycore/
-cp "$TOP/drivers/input/touchscreen/galaxycore/Kconfig" drivers/input/touchscreen/galaxycore/Kconfig
-cp "$TOP/drivers/input/touchscreen/galaxycore/Makefile" drivers/input/touchscreen/galaxycore/Makefile
-python3 - <<'PY'
-from pathlib import Path
-p = Path("drivers/input/touchscreen/Kconfig")
-s = p.read_text()
-entry = 'source "drivers/input/touchscreen/galaxycore/Kconfig"'
-if entry not in s:
-    at = s.rfind("endif")
-    if at < 0:
-        raise SystemExit("Cannot find touchscreen Kconfig endif")
-    p.write_text(s[:at] + entry + "\n" + s[at:])
-p = Path("drivers/input/touchscreen/Makefile")
-s = p.read_text()
-entry = 'obj-$(CONFIG_TOUCHSCREEN_GALAXYCORE) += galaxycore/'
-if entry not in s:
-    p.write_text(s + "\n" + entry + "\n")
-PY
+# Touch controller is not identified yet. Keep SPI1/GPIO-PLUS available,
+# but do not compile a guessed vendor touchscreen driver.
 
 cp "$TOP/a032f-build.dts" arch/arm64/boot/dts/sprd/a032f.dts
 if ! grep -q '^dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb$' arch/arm64/boot/dts/sprd/Makefile; then
@@ -375,7 +398,7 @@ scripts/config -e ARCH_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
-    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_GALAXYCORE \
+    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
     -e USB_SUPPORT -d USB -e HAS_DMA -e USB_GADGET -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
@@ -434,7 +457,7 @@ for s in ARCH_SPRD SPRD_SC9863A_CLK \
          MMC MMC_BLOCK MMC_SDHCI MMC_SDHCI_PLTFM MMC_SDHCI_SPRD \
          PARTITION_ADVANCED EFI_PARTITION \
          SPI SPI_MASTER SPI_SPRD \
-         INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN TOUCHSCREEN_GALAXYCORE \
+         INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN \
          GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
          USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS \
          TTY USB_CONFIGFS_ACM USB_F_ACM USB_MUSB_HDRC USB_MUSB_GADGET \
