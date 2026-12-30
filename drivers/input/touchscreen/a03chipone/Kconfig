@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0
+config TOUCHSCREEN_A03_CHIPONE
+	bool "Samsung Galaxy A03 Core Chipone CTS SPI touchscreen"
+	depends on SPI && INPUT && GPIOLIB && OF
+	select INPUT_MT
+	default y
+	help
+	  Chipone CTS SPI driver for the ICNL9911-family panel used on
+	  some Samsung Galaxy A03 Core revisions. Probe verifies HWID/FWID
+	  before registering input. Firmware flashing is disabled in this port.
