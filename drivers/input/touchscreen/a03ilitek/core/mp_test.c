@@ -2080,7 +2080,6 @@ static void mp_show_result(const char *csv_path)
 	char csv_name[128] = { 0 };
 	char *ret_pass_name = NULL, *ret_fail_name = NULL;
 	struct file *f = NULL;
-	mm_segment_t fs;
 	loff_t pos;
 
 	csv = vmalloc(CSV_FILE_SIZE);
@@ -2267,11 +2266,9 @@ static void mp_show_result(const char *csv_path)
 		goto fail_open;
 	}
 
-	fs = get_fs();
-	set_fs(KERNEL_DS);
 	pos = 0;
-	vfs_write(f, csv, csv_len, &pos);
-	set_fs(fs);
+	if (kernel_write(f, csv, csv_len, &pos) != csv_len)
+		ipio_err("Failed to write manufacturing-test CSV\n");
 	filp_close(f, NULL);
 
 	ipio_info("Writing Data into CSV succeed\n");
