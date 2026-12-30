@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0
+config TOUCHSCREEN_A03_NOVATEK
+	bool "Samsung Galaxy A03 Core Novatek NT36xxx SPI touchscreen"
+	depends on SPI && INPUT && GPIOLIB && OF
+	select INPUT_MT
+	default y
+	help
+	  Novatek NT36xxx SPI backend for A03 Core panel revisions. It checks
+	  the hardware trim ID before publishing an input device. Boot firmware
+	  updates and factory proc interfaces are disabled in this port.
