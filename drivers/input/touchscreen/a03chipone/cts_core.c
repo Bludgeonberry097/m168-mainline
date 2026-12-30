@@ -1962,7 +1962,7 @@ int cts_irq_handler(struct cts_device *cts_dev)
 
     if (unlikely(cts_dev->rtdata.suspended)) {
 #ifdef CFG_CTS_GESTURE
-        if (cts_dev->rtdata.gesture_wakeup_enabled || tp_gesture) {
+        if (cts_dev->rtdata.gesture_wakeup_enabled) {
             struct cts_device_gesture_info gesture_info;
 
             cts_info("Get gesture info");
@@ -2070,16 +2070,9 @@ int cts_suspend_device(struct cts_device *cts_dev)
         }
     }
 
-	if (tp_gesture == 1){
-			cts_info("Enter gesture");
-			cts_dev->rtdata.gesture_wakeup_enabled = true;
-			ret = cts_send_command(cts_dev,CTS_CMD_SUSPEND_WITH_GESTURE);
-		}else{
-			ret = cts_send_command(cts_dev,
-				cts_dev->rtdata.gesture_wakeup_enabled ?
-					CTS_CMD_SUSPEND_WITH_GESTURE : CTS_CMD_SUSPEND);
-
-		}
+	ret = cts_send_command(cts_dev,
+		cts_dev->rtdata.gesture_wakeup_enabled ?
+			CTS_CMD_SUSPEND_WITH_GESTURE : CTS_CMD_SUSPEND);
 
     /*ret = cts_send_command(cts_dev,
         cts_dev->rtdata.gesture_wakeup_enabled ?
@@ -2820,7 +2813,7 @@ int cts_get_gesture_info(const struct cts_device *cts_dev,
         return -ENODEV;
     }
 
-    if (!cts_dev->rtdata.gesture_wakeup_enabled && !tp_gesture)
+    if (!cts_dev->rtdata.gesture_wakeup_enabled)
 	{
         cts_warn("Get gesture info while gesture wakeup not enabled");
         return -ENODEV;
