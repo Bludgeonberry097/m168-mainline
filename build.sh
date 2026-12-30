@@ -403,40 +403,7 @@ if entry not in text:
     makefile.write_text(text + "\n" + entry + "\n")
 PY
 
-# Overlay the A03 Core Novatek NT36xxx SPI fallback (trim-ID checked).
-mkdir -p drivers/input/touchscreen/a03novatek
-cp -a "$TOP/drivers/input/touchscreen/a03novatek/." drivers/input/touchscreen/a03novatek/
-python3 - <<'PY'
-from pathlib import Path
-kconfig = Path("drivers/input/touchscreen/Kconfig")
-text = kconfig.read_text()
-entry = 'source "drivers/input/touchscreen/a03novatek/Kconfig"'
-if entry not in text:
-    kconfig.write_text(text + "\n" + entry + "\n")
-makefile = Path("drivers/input/touchscreen/Makefile")
-text = makefile.read_text()
-entry = "obj-$(CONFIG_TOUCHSCREEN_A03_NOVATEK) += a03novatek/"
-if entry not in text:
-    makefile.write_text(text + "\n" + entry + "\n")
-PY
-
-# Overlay the A03 Core Ilitek TDDI SPI backend (ILI9881 ID only).
-mkdir -p drivers/input/touchscreen/a03ilitek
-cp -a "$TOP/drivers/input/touchscreen/a03ilitek/." drivers/input/touchscreen/a03ilitek/
-python3 - <<'PY'
-from pathlib import Path
-kconfig = Path("drivers/input/touchscreen/Kconfig")
-text = kconfig.read_text()
-entry = 'source "drivers/input/touchscreen/a03ilitek/Kconfig"'
-if entry not in text:
-    kconfig.write_text(text + "\n" + entry + "\n")
-makefile = Path("drivers/input/touchscreen/Makefile")
-text = makefile.read_text()
-entry = "obj-$(CONFIG_TOUCHSCREEN_A03_ILITEK) += a03ilitek/"
-if entry not in text:
-    makefile.write_text(text + "\n" + entry + "\n")
-PY
-
+# Only the hardware-confirmed Chipone CTS backend is built for spi1.0.
 cp "$TOP/a032f-build.dts" arch/arm64/boot/dts/sprd/a032f.dts
 if ! grep -q '^dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb$' arch/arm64/boot/dts/sprd/Makefile; then
     echo 'dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb' >> arch/arm64/boot/dts/sprd/Makefile
@@ -455,7 +422,7 @@ scripts/config -e ARCH_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
-    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e TOUCHSCREEN_A03_NOVATEK -e TOUCHSCREEN_A03_ILITEK -e POWER_SUPPLY \
+    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
     -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e USB_MUSB_SPRD -e MUSB_PIO_ONLY -e REGULATOR \
@@ -514,7 +481,7 @@ for s in ARCH_SPRD SPRD_SC9863A_CLK \
          MMC MMC_BLOCK MMC_SDHCI MMC_SDHCI_PLTFM MMC_SDHCI_SPRD \
          PARTITION_ADVANCED EFI_PARTITION \
          SPI SPI_MASTER SPI_SPRD \
-         INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN TOUCHSCREEN_A03_CHIPONE TOUCHSCREEN_A03_NOVATEK TOUCHSCREEN_A03_ILITEK \
+         INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN TOUCHSCREEN_A03_CHIPONE \
          GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
          USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS \
          TTY USB_CONFIGFS_ACM USB_F_ACM USB_MUSB_HDRC USB_MUSB_GADGET \
