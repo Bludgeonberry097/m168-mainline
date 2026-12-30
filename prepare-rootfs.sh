@@ -125,4 +125,5 @@ fi
 
 echo "[ROOTFS] Fastfetch $FASTFETCH_VERSION installed"
 echo "[ROOTFS] Login account configured: a3core / root"
-echo "[ROOTFS] PID 1: systemd; default target: multi-user.target"\necho "[ROOTFS] Enabled getty@tty1, serial-getty@ttyGS0 (if available), and a03-fbsoftkbd"
+echo "[ROOTFS] PID 1: systemd; default target: multi-user.target"
+echo "[ROOTFS] Enabled getty@tty1, serial-getty@ttyGS0 (if available), and a03-fbsoftkbd"
