@@ -16,7 +16,7 @@ fail() {
 }
 
 [[ -d "$ROOTFS/etc" ]] || fail "Arch rootfs directory is missing /etc"
-[[ -x "$ROOTFS/usr/lib/systemd/systemd" || -x "$ROOTFS/sbin/init" ]] || fail "Arch Linux ARM rootfs does not contain systemd"
+[[ -x "$ROOTFS/usr/lib/systemd/systemd" ]] || fail "Arch Linux ARM rootfs must contain /usr/lib/systemd/systemd"
 [[ -x "$SOFTKBD_BINARY" ]] || fail "a03-fbsoftkbd binary missing"
 [[ -f "$SERVICE_FILE" ]] || fail "soft keyboard systemd unit missing"
 
@@ -91,6 +91,14 @@ esac
 PROFILE
 chmod 0644 "$ROOTFS/etc/profile.d/fastfetch.sh"
 
+# Make systemd the unambiguous PID 1 and boot into a headless CLI target.
+install -d -o root -g root -m 0755 "$ROOTFS/sbin"
+ln -sfn /usr/lib/systemd/systemd "$ROOTFS/sbin/init"
+install -d -o root -g root -m 0755 "$ROOTFS/etc/systemd/system"
+[[ -f "$ROOTFS/usr/lib/systemd/system/multi-user.target" ]] \
+    || fail "Arch rootfs is missing systemd multi-user.target"
+ln -sfn /usr/lib/systemd/system/multi-user.target "$ROOTFS/etc/systemd/system/default.target"
+
 install -D -o root -g root -m 0755 "$SOFTKBD_BINARY" "$ROOTFS/usr/local/bin/a03-fbsoftkbd"
 install -D -o root -g root -m 0644 "$SERVICE_FILE" "$ROOTFS/etc/systemd/system/a03-fbsoftkbd.service"
 
@@ -117,4 +125,4 @@ fi
 
 echo "[ROOTFS] Fastfetch $FASTFETCH_VERSION installed"
 echo "[ROOTFS] Login account configured: a3core / root"
-echo "[ROOTFS] Enabled getty@tty1, serial-getty@ttyGS0 (if available), and a03-fbsoftkbd"
+echo "[ROOTFS] PID 1: systemd; default target: multi-user.target"\necho "[ROOTFS] Enabled getty@tty1, serial-getty@ttyGS0 (if available), and a03-fbsoftkbd"
