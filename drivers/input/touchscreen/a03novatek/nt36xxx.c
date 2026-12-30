@@ -55,14 +55,14 @@ static unsigned long nvt_tp_headset_state = 0;
 
 
 #if NVT_TOUCH_EXT_PROC
-extern int32_t nvt_extra_proc_init(void);
+/* Factory/proc interface disabled in the A03 mainline build. */
 #endif
 
 
 int g_gesture = 0;
 
 #if NVT_TOUCH_MP
-extern int32_t nvt_mp_proc_init(void);
+
 #endif
 
 struct nvt_ts_data *ts;
@@ -73,7 +73,7 @@ int gloal_reset_flag;
 
 #if BOOT_UPDATE_FIRMWARE
 static struct workqueue_struct *nvt_fwu_wq;
-extern void Boot_Update_Firmware(struct work_struct *work);
+
 #endif
 
 
