@@ -84,9 +84,9 @@
 
 /*
  * SPI1 is the A03 Core touch-controller bus (physical 0x70b00000).
- * The panel is Chipone ICNL9911C (vendor HWID 0x991110 / FWID 0x9954).
- * GPIO and resolution property names match the A03 Core vendor CTS driver.
- * Mainline still needs the CTS implementation ported to Linux 6.18.
+ * The confirmed SPI1 binding on the Android target is the Chipone CTS
+ * stack. The generic touchpanel compatible is consumed by our CTS driver;
+ * stale Novatek/Ilitek fallback aliases are intentionally not advertised.
  */
 &soc {
 	apb@70000000 {
@@ -104,11 +104,9 @@
 			status = "okay";
 
 			touchpanel@0 {
-				compatible = "touchpanel", "novatek,NVT-ts-spi", "tchip,ilitek";
+				compatible = "touchpanel";
 				reg = <0>;
 				spi-max-frequency = <5000000>;
-				novatek,swrst-n8-addr = <0x03f0fe>;
-				novatek,spi-rd-fast-addr = <0x03f310>;
 				irq-gpio = <&gpio_plus 144 0>;
 				rst-gpio = <&gpio_plus 145 0>;
 				chipone,x-res = <720>;
