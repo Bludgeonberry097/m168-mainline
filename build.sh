@@ -516,8 +516,9 @@ scripts/config -e ARCH_SPRD \
     -e PSTORE -e PSTORE_CONSOLE -e PSTORE_RAM \
     -e BINFMT_ELF -e BINFMT_SCRIPT
 
-# The device has eMMC/SD, not PCIe/NVMe/SCSI/SATA/MTD or PC peripherals.
-# Disable the USB host core while retaining USB_SUPPORT and USB_GADGET for CDC ACM.
+# The current SharkL3 MUSB glue is deliberately peripheral-only for CDC ACM.
+# USB host/HID keyboard support must wait for real ID/VBUS/OTG role handling from the target DT.
+# Keep the USB host core disabled until that host/OTG path is implemented; do not imply HID works yet.
 for s in \
     MODULES ACPI ACPI_DEBUG PCI PCIEPORTBUS PCIEAER HOTPLUG_PCI \
     SCSI SCSI_LOWLEVEL ATA BLK_DEV_NVME NVME_CORE BLK_DEV_MD BLK_DEV_DM \
