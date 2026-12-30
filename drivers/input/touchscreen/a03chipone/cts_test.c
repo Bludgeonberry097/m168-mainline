@@ -156,6 +156,7 @@ int parse_black_selftest_dt(struct cts_oem_data * oem_data, struct device_node *
 #endif
 
 
+#ifdef CONFIG_CTS_GESTURE_TEST
 int auo_parse_black_selftest_dt(struct cts_oem_data * oem_data, struct device_node * np)
 {
 	int ret = 0;
@@ -256,6 +257,8 @@ int auo_parse_black_selftest_dt(struct cts_oem_data * oem_data, struct device_no
     oem_data->black_test_config_from_dt_has_parsed = true;
 	return ret;
 }
+
+#endif /* CONFIG_CTS_GESTURE_TEST */
 
 int disable_fw_monitor_mode(struct cts_device *cts_dev)
 {
