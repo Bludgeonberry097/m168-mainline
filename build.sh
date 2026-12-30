@@ -81,9 +81,8 @@ curl -fL --retry 3 \
     "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/${RESCUE_ROOTFS}" \
     -o "$TOP/$RESCUE_ROOTFS"
 
-# Build an initramfs containing Alpine BusyBox. It searches GPT PARTNAME=userdata,
-# mounts that partition as ext4, then switches to Arch Linux ARM. No PARTUUID
-# needs to be entered in Actions or embedded in the device tree.
+# Build an Alpine/OpenRC initramfs. It searches GPT PARTNAME=userdata,
+# mounts that partition as ext4, then switches to Arch Linux ARM/systemd.
 sudo rm -rf "$INITRAMFS_ROOT"
 sudo mkdir -p "$INITRAMFS_ROOT"
 sudo bsdtar -xpf "$TOP/$RESCUE_ROOTFS" -C "$INITRAMFS_ROOT"
@@ -92,11 +91,15 @@ sudo chown -R "$(id -u):$(id -g)" "$INITRAMFS_ROOT"
 # Rescue Alpine uses OpenRC. The Arch root later switches to its own systemd PID 1.
 command -v qemu-aarch64-static >/dev/null 2>&1 || fail "qemu-aarch64-static is required to stage Alpine OpenRC"
 [[ -x "$INITRAMFS_ROOT/sbin/apk" ]] || fail "Alpine minirootfs is missing /sbin/apk"
+sudo rm -f "$INITRAMFS_ROOT/etc/resolv.conf"
 sudo cp -L /etc/resolv.conf "$INITRAMFS_ROOT/etc/resolv.conf"
 sudo qemu-aarch64-static -L "$INITRAMFS_ROOT" "$INITRAMFS_ROOT/sbin/apk" \
     --root "$INITRAMFS_ROOT" --arch aarch64 --initdb \
     --repositories-file "$INITRAMFS_ROOT/etc/apk/repositories" \
     --no-cache --no-scripts add openrc openrc-init
+test -x "$INITRAMFS_ROOT/sbin/openrc-init" || fail "Alpine OpenRC init package was not installed"
+test -x "$INITRAMFS_ROOT/sbin/openrc" || fail "Alpine OpenRC service manager was not installed"
+test -x "$INITRAMFS_ROOT/sbin/openrc-run" || fail "Alpine OpenRC service runner was not installed"
 
 mkdir -p "$INITRAMFS_ROOT/etc/init.d" \
          "$INITRAMFS_ROOT/etc/runlevels/sysinit" \
@@ -118,7 +121,7 @@ command_background="yes"
 pidfile="/run/a03-rescue-tty1.pid"
 
 depend() {
-    need localmount
+    after localmount
 }
 SERVICE
 
