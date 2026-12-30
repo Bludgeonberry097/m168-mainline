@@ -843,6 +843,8 @@ static int ilitek_platform_probe(struct i2c_client *client, const struct i2c_dev
 static int ilitek_platform_probe(struct spi_device *spi)
 #endif
 {
+	int ret = 0;
+	bool input_registered = false;
 #if (INTERFACE == I2C_INTERFACE)
 	if (client == NULL) {
 		ipio_err("i2c client is NULL\n");
@@ -965,6 +967,7 @@ static int ilitek_platform_probe(struct spi_device *spi)
 		ipio_err("Failed to init input device: %d\n", ret);
 		goto err_probe;
 	}
+	input_registered = true;
 #endif
 
 	if (ilitek_platform_reg_suspend() < 0)
@@ -996,7 +999,7 @@ static int ilitek_platform_probe(struct spi_device *spi)
 err_probe:
 	if (ipd->isEnableIRQ)
 		free_irq(ipd->isr_gpio, NULL);
-	if (ipd->input_device)
+	if (input_registered && ipd->input_device)
 		input_unregister_device(ipd->input_device);
 	if (gpio_is_valid(ipd->int_gpio))
 		gpio_free(ipd->int_gpio);
