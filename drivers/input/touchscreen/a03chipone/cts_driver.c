@@ -384,17 +384,16 @@ int cts_driver_probe(struct device *device, enum cts_bus_type bus_type)
     if (ret) {
         cts_err("Init earjack detect failed %d(%s)",
             ret, cts_strerror(ret));
-        // Ignore this error
+        /* Optional accessory detection must not prevent touch input. */
     }
 
-#if 0
+    /* Enable reporting after read-only firmware/geometry initialization. */
     ret = cts_start_device(&cts_data->cts_dev);
     if (ret) {
         cts_err("Start device failed %d(%s)",
             ret, cts_strerror(ret));
         goto err_deinit_earjack_detect;
     }
-#endif
 
 #ifdef CONFIG_MTK_PLATFORM
     tpd_load_status = 1;
