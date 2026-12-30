@@ -1322,6 +1322,11 @@ int core_config_get_chip_id(void)
 	ipio_info("ANA ID = 0x%x\n", core_config->chip_ana_id);
 
 	core_config_ice_mode_disable();
+	if (core_config->chip_id != CHIP_TYPE_ILI9881) {
+		ipio_info("A03 Ilitek backend rejects unsupported chip ID 0x%x\n",
+			  core_config->chip_id);
+		return -ENODEV;
+	}
 	return ret;
 }
 EXPORT_SYMBOL(core_config_get_chip_id);
