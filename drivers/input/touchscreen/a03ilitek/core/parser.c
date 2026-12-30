@@ -500,7 +500,6 @@ int core_parser_path(char *path)
 	char *tmp = NULL;
 	struct file *f = NULL;
 	struct inode *inode;
-	mm_segment_t old_fs;
 	loff_t pos = 0;
 
 	ipio_info("path = %s\n", path);
@@ -534,10 +533,8 @@ int core_parser_path(char *path)
 	}
 
 	/* ready to map user's memory to obtain data by reading files */
-	old_fs = get_fs();
-	set_fs(get_ds());
-	vfs_read(f, tmp, fsize, &pos);
-	set_fs(old_fs);
+	ret = kernel_read(f, tmp, fsize, &pos);
+	if (ret < 0 || ret != fsize) { ret = -EIO; goto out; }
 	tmp[fsize] = 0x00;
 
 	init_ilitek_ini_data();
