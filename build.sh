@@ -30,6 +30,8 @@ fail() {
 
 [[ -f "$DTS" ]] || fail "Missing device tree source: $DTS"
 [[ -f "$TOP/usb-acm-init.sh" ]] || fail "Missing USB ACM helper: $TOP/usb-acm-init.sh"
+[[ -f "$TOP/prepare-rootfs.sh" ]] || fail "Missing Arch rootfs preparation helper"
+[[ -f "$TOP/userspace/a03-fbsoftkbd.c" && -f "$TOP/userspace/a03-fbsoftkbd.service" ]] || fail "Missing framebuffer keyboard sources"
 [[ -f "$TOP/drivers/usb/musb/musb_sprd.c" ]] || fail "Missing SharkL3 MUSB glue source"
 [[ -f "$TOP/drivers/gpio/gpio-plus-sprd.c" ]] || fail "Missing SharkL3 GPIO-PLUS source"
 [[ -f "$TOP/shim.S" && -f "$TOP/pack.py" && -f "$TOP/header.bin" && -f "$TOP/stock.dtb" ]] \
@@ -66,6 +68,10 @@ fi
 
 command -v "${CROSS_COMPILE}gcc" >/dev/null 2>&1 \
     || fail "Cross compiler not found: ${CROSS_COMPILE}gcc"
+
+# The on-screen keyboard is a small static AArch64 userspace helper.
+"${CROSS_COMPILE}gcc" -std=gnu11 -O2 -Wall -Wextra -Werror -static -s \
+    "$TOP/userspace/a03-fbsoftkbd.c" -o "$TOP/a03-fbsoftkbd"
 
 KERNEL_MAJOR="${KVER%%.*}"
 KERNEL_SERIES="v${KERNEL_MAJOR}.x"
@@ -380,8 +386,9 @@ if entry not in text:
 PY
 
 
-# Touch controller is not identified yet. Keep SPI1/GPIO-PLUS available,
-# but do not compile a guessed vendor touchscreen driver.
+# The panel is identified as Chipone ICNL9911C (HWID 0x991110 / FWID 0x9954).
+# Its vendor 4.14 CTS driver still needs a Linux 6.18 API port; do not enable
+# unrelated or guessed touchscreen drivers in this build.
 
 cp "$TOP/a032f-build.dts" arch/arm64/boot/dts/sprd/a032f.dts
 if ! grep -q '^dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb$' arch/arm64/boot/dts/sprd/Makefile; then
@@ -529,6 +536,11 @@ if [[ -n "$USERDATA_SIZE_BYTES" ]]; then
     if [[ ! -x "$ARCH_ROOTFS_DIR/sbin/init" && ! -x "$ARCH_ROOTFS_DIR/usr/lib/systemd/systemd" ]]; then
         fail "Arch rootfs has neither executable /sbin/init nor /usr/lib/systemd/systemd"
     fi
+
+    # Configure the actual Arch root: systemd, framebuffer/USB gettys, default
+    # a3core account, Fastfetch, and the optional touch-to-uinput keyboard.
+    sudo bash "$TOP/prepare-rootfs.sh" "$ARCH_ROOTFS_DIR" "$ARCH_ROOTFS_CACHE_DIR" \
+        "$TOP/a03-fbsoftkbd" "$TOP/userspace/a03-fbsoftkbd.service"
 
     # Start a login prompt on the USB CDC ACM console after Arch/systemd takes over.
     if [[ -f "$ARCH_ROOTFS_DIR/usr/lib/systemd/system/serial-getty@.service" ]]; then

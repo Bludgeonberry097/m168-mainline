@@ -1,0 +1,18 @@
+[Unit]
+Description=A03 Core framebuffer touchscreen keyboard
+Documentation=https://github.com/Bludgeonberry097/m168-mainline
+After=systemd-udev-trigger.service getty@tty1.service
+Wants=getty@tty1.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/a03-fbsoftkbd
+Restart=always
+RestartSec=2
+User=root
+Group=root
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -70,3 +70,30 @@ power/pinctrl/clock state; do not guess a partition to flash.
 The Arch Linux ARM generic AArch64 image is userspace only for this purpose;
 use the SC9863A kernel and DTB from this repository rather than its generic
 kernel files.
+
+
+## Arch Linux ARM console rootfs
+
+When the workflow receives a non-empty userdata size (the A03 Core value is
+26755444736 bytes), it creates a sparse ext4 image containing Arch Linux ARM
+at the filesystem root. The image is intended for the GPT partition named
+`userdata`; flashing it replaces that partition's contents.
+
+The rootfs uses **systemd**. BusyBox in the embedded initramfs only discovers
+and mounts userdata, then calls `switch_root`. The Arch rootfs starts the
+normal systemd PID 1 and enables `getty@tty1` for the framebuffer console and
+`serial-getty@ttyGS0` for the USB CDC ACM console when that unit is present.
+
+The default interactive account is `a3core`, password `root` (lab-only,
+change it before exposing the device to an untrusted network). Fastfetch runs
+in interactive shells. `a03-fbsoftkbd` draws a QWERTY keyboard on tty1 and
+injects keystrokes via uinput; it requires a working framebuffer and an input
+device named `touchpanel`.
+
+## Touchscreen status
+
+The A03 Core vendor CTS source maps HWID `0x991110` and FWID `0x9954` to
+Chipone **ICNL9911C**. The board DTS now uses that driver's expected
+`chipone,x-res` and `chipone,y-res` properties. The vendor 4.14 CTS driver
+has not yet been ported to the mainline 6.18 API, so this build does not claim
+that touch or the soft keyboard is already operational.
