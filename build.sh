@@ -695,7 +695,7 @@ UNIT
     sudo e2fsck -fn "$RAW_IMAGE"
     img2simg "$RAW_IMAGE" "$SPARSE_IMAGE"
     chmod 0644 "$SPARSE_IMAGE"
-    sha256sum "$SPARSE_IMAGE" > "$SPARSE_IMAGE.sha256"
+    (cd "$TOP" && sha256sum userdata.img > userdata.img.sha256)
     rm -f "$RAW_IMAGE"
     sudo rm -rf --one-file-system "$ARCH_ROOTFS_DIR"
 
