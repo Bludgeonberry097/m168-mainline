@@ -128,7 +128,7 @@
 	};
 };
 
-/* Peripheral-only MUSB and the SharkL3 USB2 PHY register windows. */
+/* Peripheral-only MUSB and the dedicated SharkL3 USB2 PHY window. */
 &soc {
 	ap-ahb {
 		usb: usb@20200000 {
@@ -138,12 +138,29 @@
 			interrupt-names = "mc";
 			clocks = <&apahb_gate CLK_OTG_EB>;
 			clock-names = "core_clk";
+			usb-phy = <&hsphy>;
+			phy-names = "usb";
 			sprd,syscon-enable = <&aon_apb_regs>;
 			sprd,syscon-apahb = <&ap_ahb_regs>;
 			sprd,syscon-anag4 = <&anlg_phy_g4_regs>;
 			sprd,vdd-voltage = <3050000>;
 			dr-mode = "peripheral";
 			status = "okay";
+		};
+
+		/* In the vendor DTS this is a distinct 0x20e00000 PHY block.
+		 * 0x3024/0x3028 are offsets inside this window, not the AP-AHB
+		 * syscon register map.
+		 */
+		hsphy: hsphy@20e00000 {
+			compatible = "sprd,sharkl3-phy";
+			reg = <0x0 0x20e00000 0x0 0x3030>;
+			reg-names = "phy_glb_regs";
+			sprd,syscon-enable = <&aon_apb_regs>;
+			sprd,syscon-apahb = <&ap_ahb_regs>;
+			sprd,syscon-anag4 = <&anlg_phy_g4_regs>;
+			sprd,vdd-voltage = <3050000>;
+			#phy-cells = <0>;
 		};
 	};
 };
