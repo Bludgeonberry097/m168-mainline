@@ -167,6 +167,15 @@ if [ -n "$ROOT_DEV" ]; then
             $BB mkdir -p /newroot/dev /newroot/proc /newroot/sys /newroot/run
             $BB mount -t tmpfs -o mode=755,nosuid,nodev tmpfs /newroot/run 2>/dev/null || true
 
+            # Persist early bring-up diagnostics so they remain available from
+            # the userdata filesystem even when USB CDC ACM does not enumerate.
+            $BB mkdir -p /newroot/var/log
+            $BB dmesg > /newroot/var/log/a03-kernel.log 2>&1 || true
+            if [ -f /tmp/usb-acm-setup.log ]; then
+                $BB cp /tmp/usb-acm-setup.log /newroot/var/log/a03-usb-acm-setup.log
+            fi
+            $BB ls -la /sys/class/udc > /newroot/var/log/a03-udc-state.log 2>&1 || true
+
             # Move the initramfs API filesystems under the new root before switch_root.
             if $BB mount -o move /proc /newroot/proc \
                 && $BB mount -o move /sys /newroot/sys \
