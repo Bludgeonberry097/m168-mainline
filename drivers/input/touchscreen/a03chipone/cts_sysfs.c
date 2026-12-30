@@ -3131,7 +3131,7 @@ static ssize_t gesture_en_show(struct device *dev,
     cts_info("Read '%s'", attr->attr.name);
 
     return scnprintf(buf, PAGE_SIZE, "Gesture wakup is %s\n",
-	 (cts_is_gesture_wakeup_enabled(cts_dev)|| tp_gesture)? "enable":"disable");
+	 cts_is_gesture_wakeup_enabled(cts_dev)? "enable":"disable");
 }
 
 static ssize_t gesture_en_store(struct device *dev,
@@ -3159,11 +3159,9 @@ static ssize_t gesture_en_store(struct device *dev,
 
     if (enable) {
 		//g_black_test =  1;
-		tp_gesture = 1;
         cts_enable_gesture_wakeup(cts_dev);
     } else {
        // g_black_test =  0;
-		tp_gesture = 0;
         cts_disable_gesture_wakeup(cts_dev);
     }
 
