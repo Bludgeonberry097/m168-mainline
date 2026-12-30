@@ -787,7 +787,7 @@ int ilitek_platform_reset_ctrl(bool rst, int mode)
 #if (INTERFACE == I2C_INTERFACE)
 static int ilitek_platform_remove(struct i2c_client *client)
 #else
-static int ilitek_platform_remove(struct spi_device *spi)
+static void ilitek_platform_remove(struct spi_device *spi)
 #endif
 {
 	ipio_info("Remove platform components\n");
@@ -797,7 +797,7 @@ static int ilitek_platform_remove(struct spi_device *spi)
 	}
 
 	if (ipd->isr_gpio != 0 && ipd->int_gpio != 0 && ipd->reset_gpio != 0) {
-		free_irq(ipd->isr_gpio, (void *)ipd->i2c_id);
+		free_irq(ipd->isr_gpio, NULL);
 		gpio_free(ipd->int_gpio);
 		gpio_free(ipd->reset_gpio);
 	}
@@ -809,7 +809,7 @@ static int ilitek_platform_remove(struct spi_device *spi)
 
 	if (ipd->input_device != NULL) {
 		input_unregister_device(ipd->input_device);
-		input_free_device(ipd->input_device);
+		ipd->input_device = NULL;
 	}
 
 	if (ipd->vpower_reg_nb) {
@@ -823,7 +823,11 @@ static int ilitek_platform_remove(struct spi_device *spi)
 	}
 
 	ilitek_proc_remove();
+	core_spi_remove();
+	ipd = NULL;
+#if (INTERFACE == I2C_INTERFACE)
 	return 0;
+#endif
 }
 
 /**
@@ -927,31 +931,40 @@ static int ilitek_platform_probe(struct spi_device *spi)
 		return -ENOMEM;
 	}
 
-	if (ilitek_platform_gpio() < 0)
-		ipio_err("Failed to request gpios\n ");
+	ret = ilitek_platform_gpio();
+	if (ret < 0) {
+		ipio_err("Failed to request GPIOs: %d\n", ret);
+		goto err_probe;
+	}
 
-	/* Pull TP RST low to high after request GPIO succeed for normal work. */
-	if (ilitek_platform_reset_ctrl(true, SW_RST) < 0)
-		ipio_err("Failed to do hw reset\n");
+	/* Read the chip identity before sending reset/download commands. */
+	ret = core_config_get_chip_id();
+	if (ret < 0) {
+		ipio_info("Not an ILI9881 panel, leaving shared SPI device unbound\n");
+		goto err_probe;
+	}
 
-	if (core_config_get_chip_id() < 0)
-		ipio_err("Failed to get chip id\n");
-
-#ifndef HOST_DOWNLOAD
+	/* The initial port does not download firmware or write panel flash. */
 	core_config_read_flash_info();
-#else
-	ilitek_platform_reset_ctrl(true, RST_METHODS);
-#endif
 
-	if (ilitek_platform_read_tp_info() < 0)
-		ipio_err("Failed to read TP info\n");
+	ret = ilitek_platform_read_tp_info();
+	if (ret < 0) {
+		ipio_err("Failed to read TP info: %d\n", ret);
+		goto err_probe;
+	}
 
-	if (ilitek_platform_isr_register() < 0)
-		ipio_err("Failed to register ISR\n");
+	ret = ilitek_platform_isr_register();
+	if (ret < 0) {
+		ipio_err("Failed to register ISR: %d\n", ret);
+		goto err_probe;
+	}
 
 #ifndef BOOT_FW_UPGRADE
-	if (ilitek_platform_input_init() < 0)
-		ipio_err("Failed to init input device in kernel\n");
+	ret = ilitek_platform_input_init();
+	if (ret < 0) {
+		ipio_err("Failed to init input device: %d\n", ret);
+		goto err_probe;
+	}
 #endif
 
 	if (ilitek_platform_reg_suspend() < 0)
@@ -979,6 +992,19 @@ static int ilitek_platform_probe(struct spi_device *spi)
 #endif
 
 	return 0;
+
+err_probe:
+	if (ipd->isEnableIRQ)
+		free_irq(ipd->isr_gpio, NULL);
+	if (ipd->input_device)
+		input_unregister_device(ipd->input_device);
+	if (gpio_is_valid(ipd->int_gpio))
+		gpio_free(ipd->int_gpio);
+	if (gpio_is_valid(ipd->reset_gpio))
+		gpio_free(ipd->reset_gpio);
+	core_spi_remove();
+	ipd = NULL;
+	return ret ? ret : -ENODEV;
 }
 
 static const struct i2c_device_id tp_device_id[] = {
