@@ -31,7 +31,6 @@ fail() {
 [[ -f "$DTS" ]] || fail "Missing device tree source: $DTS"
 [[ -f "$TOP/usb-acm-init.sh" ]] || fail "Missing USB ACM helper: $TOP/usb-acm-init.sh"
 [[ -f "$TOP/prepare-rootfs.sh" ]] || fail "Missing Arch rootfs preparation helper"
-[[ -f "$TOP/userspace/a03-fbsoftkbd.c" && -f "$TOP/userspace/a03-fbsoftkbd.service" ]] || fail "Missing framebuffer keyboard sources"
 [[ -f "$TOP/drivers/usb/musb/musb_sprd.c" ]] || fail "Missing SharkL3 MUSB glue source"
 [[ -f "$TOP/drivers/gpio/gpio-plus-sprd.c" ]] || fail "Missing SharkL3 GPIO-PLUS source"
 [[ -f "$TOP/shim.S" && -f "$TOP/pack.py" && -f "$TOP/header.bin" && -f "$TOP/stock.dtb" ]] \
@@ -68,10 +67,6 @@ fi
 
 command -v "${CROSS_COMPILE}gcc" >/dev/null 2>&1 \
     || fail "Cross compiler not found: ${CROSS_COMPILE}gcc"
-
-# Build the native-pixel fbdev keyboard overlay with a virtual uinput keyboard.
-"${CROSS_COMPILE}gcc" -std=gnu11 -O2 -Wall -Wextra -Werror -static -s \
-    "$TOP/userspace/a03-fbsoftkbd.c" -o "$TOP/a03-fbsoftkbd"
 
 KERNEL_MAJOR="${KVER%%.*}"
 KERNEL_SERIES="v${KERNEL_MAJOR}.x"
@@ -131,16 +126,34 @@ report_hw_status() {
             input_name=$($BB cat "$input/name" 2>/dev/null)
             echo "${input##*/}: $input_name"
             case "$input_name" in
-                *[Tt]ouch*|*[Tt]ouchscreen*|*[Pp]anel*|*[Dd]igitizer*|*[Ss]ynaptics*|*[Ff]ocal*|*[Gg]oodix*|*[Nn]ovatek*|*[Cc]hipone*|*[Nn][Vv][Tt]*|*[Ff][Tt][Ss]*|*[Ii][Ll][Ii][Tt][Ee][Kk]*|*[Ss][Ee][Cc]_[Tt]ouch*)
+                *[Tt]ouch*|*[Tt]ouchscreen*|*[Pp]anel*|*[Dd]igitizer*)
                     touch_found=1
                     ;;
             esac
         done
         if [ "$touch_found" -eq 1 ]; then
-            echo "[A03-HW] TOUCH INPUT: REGISTERED (inspect device name above)"
+            echo "[A03-HW] TOUCH INPUT: REGISTERED"
         else
-            echo "[A03-HW] TOUCH INPUT: NOT IDENTIFIED (no matching input device name)"
+            echo "[A03-HW] TOUCH INPUT: NOT IDENTIFIED"
         fi
+
+        echo "=== SPI touchscreen driver binding ==="
+        for spi in /sys/bus/spi/devices/spi*; do
+            [ -r "$spi/modalias" ] || continue
+            modalias=$($BB cat "$spi/modalias" 2>/dev/null)
+            [ "$modalias" = "spi:touchpanel" ] || continue
+            echo "Device: ${spi##*/} ($modalias)"
+            if [ -L "$spi/driver" ]; then
+                echo "Driver: $($BB readlink "$spi/driver")"
+            else
+                echo "Driver: UNBOUND"
+            fi
+            if [ -L "$spi/driver/module" ]; then
+                echo "Module: $($BB readlink "$spi/driver/module")"
+            else
+                echo "Module: built-in or not exposed"
+            fi
+        done
 
         echo "=== SPI devices ==="
         for spi in /sys/bus/spi/devices/spi*; do
@@ -284,13 +297,6 @@ $BB echo "Look for mmc/SDHCI errors if userdata is missing."
 
 # The touchscreen keyboard belongs to the Alpine rescue environment only
 # after the normal Arch switch_root path has failed.
-if [ -x /usr/local/bin/a03-fbsoftkbd ]; then
-    /usr/local/bin/a03-fbsoftkbd >/tmp/a03-fbsoftkbd.log 2>&1 &
-    $BB echo "[A03] Touch keyboard started in Alpine rescue (PID $!)"
-else
-    $BB echo "[A03] Touch keyboard binary is missing from Alpine initramfs."
-fi
-
 while true; do
     $BB setsid sh -c 'exec sh -l </dev/tty1 >/dev/tty1 2>&1' || true
     $BB sleep 1
@@ -299,8 +305,6 @@ INIT
 chmod 0755 "$TOP/initramfs-init"
 sudo install -o root -g root -m 0755 "$TOP/initramfs-init" "$INITRAMFS_ROOT/init"
 sudo install -D -o root -g root -m 0755 "$TOP/usb-acm-init.sh" "$INITRAMFS_ROOT/usr/local/sbin/a03-usb-acm"
-sudo install -D -o root -g root -m 0755 "$TOP/a03-fbsoftkbd" "$INITRAMFS_ROOT/usr/local/bin/a03-fbsoftkbd"
-test -x "$INITRAMFS_ROOT/usr/local/bin/a03-fbsoftkbd" || fail "Could not install framebuffer keyboard into Alpine initramfs"
 test -x "$INITRAMFS_ROOT/bin/busybox" || fail "Alpine rescue rootfs does not contain /bin/busybox"
 
 printf 'dir /dev 755 0 0\nnod /dev/console 600 0 0 c 5 1\n' > "$TOP/nodes.txt"
@@ -433,7 +437,7 @@ scripts/config -e ARCH_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
-    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \
+    -e INPUT -e INPUT_EVDEV -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
     -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e USB_MUSB_SPRD -e MUSB_PIO_ONLY -e REGULATOR \
@@ -492,7 +496,7 @@ for s in ARCH_SPRD SPRD_SC9863A_CLK \
          MMC MMC_BLOCK MMC_SDHCI MMC_SDHCI_PLTFM MMC_SDHCI_SPRD \
          PARTITION_ADVANCED EFI_PARTITION \
          SPI SPI_MASTER SPI_SPRD \
-         INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN TOUCHSCREEN_A03_CHIPONE \
+         INPUT_EVDEV INPUT_TOUCHSCREEN TOUCHSCREEN_A03_CHIPONE \
          GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
          USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS \
          TTY USB_CONFIGFS_ACM USB_F_ACM USB_MUSB_HDRC USB_MUSB_GADGET \
@@ -563,9 +567,8 @@ if [[ -n "$USERDATA_SIZE_BYTES" ]]; then
     fi
 
     # Configure the actual Arch root: systemd, framebuffer/USB gettys, default
-    # a3core account, Fastfetch, and the optional touch-to-uinput keyboard.
-    sudo bash "$TOP/prepare-rootfs.sh" "$ARCH_ROOTFS_DIR" "$ARCH_ROOTFS_CACHE_DIR" \
-        "$TOP/a03-fbsoftkbd" "$TOP/userspace/a03-fbsoftkbd.service"
+    # a3core account, Fastfetch, and the Arch systemd login services.
+    sudo bash "$TOP/prepare-rootfs.sh" "$ARCH_ROOTFS_DIR" "$ARCH_ROOTFS_CACHE_DIR"
 
     # Start a login prompt on the USB CDC ACM console after Arch/systemd takes over.
     if [[ -f "$ARCH_ROOTFS_DIR/usr/lib/systemd/system/serial-getty@.service" ]]; then
