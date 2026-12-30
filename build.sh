@@ -97,6 +97,8 @@ sudo qemu-aarch64-static -L "$INITRAMFS_ROOT" "$INITRAMFS_ROOT/sbin/apk" \
     --root "$INITRAMFS_ROOT" --arch aarch64 --initdb \
     --repositories-file "$INITRAMFS_ROOT/etc/apk/repositories" \
     --no-cache --no-scripts add openrc openrc-init
+# apk ran as root: give the tree back to the build user, later steps write into it.
+sudo chown -R "$(id -u):$(id -g)" "$INITRAMFS_ROOT"
 test -x "$INITRAMFS_ROOT/sbin/openrc-init" || fail "Alpine OpenRC init package was not installed"
 test -x "$INITRAMFS_ROOT/sbin/openrc" || fail "Alpine OpenRC service manager was not installed"
 test -x "$INITRAMFS_ROOT/sbin/openrc-run" || fail "Alpine OpenRC service runner was not installed"
@@ -563,8 +565,8 @@ done
 # All storage, display and filesystem drivers needed during boot are built in.
 scripts/config -d MODULES \
     --set-str INITRAMFS_SOURCE "$INITRAMFS_ROOT $TOP/nodes.txt" \
-    --set-val INITRAMFS_ROOT_UID 0 \
-    --set-val INITRAMFS_ROOT_GID 0
+    --set-val INITRAMFS_ROOT_UID "$(id -u)" \
+    --set-val INITRAMFS_ROOT_GID "$(id -g)"
 
 make olddefconfig
 
