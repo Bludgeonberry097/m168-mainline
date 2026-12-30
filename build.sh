@@ -212,10 +212,10 @@ if [ -n "$ROOT_DEV" ]; then
     $BB echo "[A03] Found userdata: $ROOT_DEV; mounting ext4 ..."
     if $BB mount -t ext4 -o rw,noatime "$ROOT_DEV" /newroot; then
         INIT_PATH=
-        if [ -x /newroot/sbin/init ]; then
-            INIT_PATH=/sbin/init
-        elif [ -x /newroot/usr/lib/systemd/systemd ]; then
+        if [ -x /newroot/usr/lib/systemd/systemd ]; then
             INIT_PATH=/usr/lib/systemd/systemd
+        elif [ -x /newroot/sbin/init ]; then
+            INIT_PATH=/sbin/init
         fi
 
         if [ -n "$INIT_PATH" ]; then
