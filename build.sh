@@ -32,6 +32,9 @@ fail() {
 [[ -f "$TOP/usb-acm-init.sh" ]] || fail "Missing USB ACM helper: $TOP/usb-acm-init.sh"
 [[ -f "$TOP/drivers/usb/musb/musb_sprd.c" ]] || fail "Missing SharkL3 MUSB glue source"
 [[ -f "$TOP/drivers/gpio/gpio-plus-sprd.c" ]] || fail "Missing SharkL3 GPIO-PLUS source"
+[[ -f "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_main.c" ]] || fail "Missing GalaxyCore touch source"
+[[ -f "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_fw_update.c" ]] || fail "Missing GalaxyCore firmware updater"
+[[ -f "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_firmware.h" ]] || fail "Missing embedded GalaxyCore firmware"
 [[ -f "$TOP/shim.S" && -f "$TOP/pack.py" && -f "$TOP/header.bin" && -f "$TOP/stock.dtb" ]] \
     || fail "Missing boot packaging input (shim.S, pack.py, header.bin or stock.dtb)"
 
@@ -176,6 +179,19 @@ if [ -n "$ROOT_DEV" ]; then
             fi
             $BB ls -la /sys/class/udc > /newroot/var/log/a03-udc-state.log 2>&1 || true
 
+            {
+                echo "=== /sys/class/graphics ==="
+                ls -la /sys/class/graphics
+                echo "=== /sys/class/drm ==="
+                ls -la /sys/class/drm
+                echo "=== /dev/fb* and /dev/dri ==="
+                ls -la /dev/fb* /dev/dri 2>&1 || true
+                echo "=== /proc/fb ==="
+                cat /proc/fb 2>&1 || true
+                echo "=== framebuffer and touch dmesg ==="
+                dmesg | grep -iE 'simpledrm|simple-framebuffer|fbcon|framebuffer|drm|dpu|dsi|galaxycore|gcore|touchpanel|spi' | tail -n 160
+            } > /newroot/var/log/a03-display-state.log 2>&1 || true
+
             # Move the initramfs API filesystems under the new root before switch_root.
             if $BB mount -o move /proc /newroot/proc \
                 && $BB mount -o move /sys /newroot/sys \
@@ -314,6 +330,33 @@ if entry not in text:
     makefile.write_text(text + "\n" + entry + "\n")
 PY
 
+
+# Overlay the GC7202-only GalaxyCore touchscreen driver.
+mkdir -p drivers/input/touchscreen/galaxycore
+cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_main.c" drivers/input/touchscreen/galaxycore/
+cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_sprd.c" drivers/input/touchscreen/galaxycore/
+cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_common.h" drivers/input/touchscreen/galaxycore/
+cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_fw_update.c" drivers/input/touchscreen/galaxycore/
+cp "$TOP/drivers/input/touchscreen/galaxycore/gcore_drv_firmware.h" drivers/input/touchscreen/galaxycore/
+cp "$TOP/drivers/input/touchscreen/galaxycore/Kconfig" drivers/input/touchscreen/galaxycore/Kconfig
+cp "$TOP/drivers/input/touchscreen/galaxycore/Makefile" drivers/input/touchscreen/galaxycore/Makefile
+python3 - <<'PY'
+from pathlib import Path
+p = Path("drivers/input/touchscreen/Kconfig")
+s = p.read_text()
+entry = 'source "drivers/input/touchscreen/galaxycore/Kconfig"'
+if entry not in s:
+    at = s.rfind("endif")
+    if at < 0:
+        raise SystemExit("Cannot find touchscreen Kconfig endif")
+    p.write_text(s[:at] + entry + "\n" + s[at:])
+p = Path("drivers/input/touchscreen/Makefile")
+s = p.read_text()
+entry = 'obj-$(CONFIG_TOUCHSCREEN_GALAXYCORE) += galaxycore/'
+if entry not in s:
+    p.write_text(s + "\n" + entry + "\n")
+PY
+
 cp "$TOP/a032f-build.dts" arch/arm64/boot/dts/sprd/a032f.dts
 if ! grep -q '^dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb$' arch/arm64/boot/dts/sprd/Makefile; then
     echo 'dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb' >> arch/arm64/boot/dts/sprd/Makefile
@@ -332,7 +375,7 @@ scripts/config -e ARCH_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
-    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
+    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_GALAXYCORE \
     -e USB_SUPPORT -d USB -e HAS_DMA -e USB_GADGET -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
@@ -391,7 +434,7 @@ for s in ARCH_SPRD SPRD_SC9863A_CLK \
          MMC MMC_BLOCK MMC_SDHCI MMC_SDHCI_PLTFM MMC_SDHCI_SPRD \
          PARTITION_ADVANCED EFI_PARTITION \
          SPI SPI_MASTER SPI_SPRD \
-         INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN \
+         INPUT_EVDEV INPUT_UINPUT INPUT_TOUCHSCREEN TOUCHSCREEN_GALAXYCORE \
          GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
          USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS \
          TTY USB_CONFIGFS_ACM USB_F_ACM USB_MUSB_HDRC USB_MUSB_GADGET \
