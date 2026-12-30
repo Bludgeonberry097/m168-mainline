@@ -20,7 +20,7 @@ fail() {
 [[ -x "$SOFTKBD_BINARY" ]] || fail "a03-fbsoftkbd binary missing"
 [[ -f "$SERVICE_FILE" ]] || fail "soft keyboard systemd unit missing"
 
-for tool in useradd usermod groupadd groupmod chpasswd curl sha256sum bsdtar install; do
+for tool in useradd usermod groupadd groupmod openssl curl sha256sum bsdtar install; do
     command -v "$tool" >/dev/null 2>&1 || fail "host tool '$tool' is missing"
 done
 
@@ -63,7 +63,9 @@ for group in wheel audio video input storage; do
     fi
 done
 usermod --root "$ROOTFS" --append --groups wheel,audio,video,input,storage a3core
-printf 'a3core:root\n' | chpasswd --root "$ROOTFS"
+PASSWORD_HASH="$(printf '%s' 'root' | openssl passwd -6 -stdin)"
+usermod --root "$ROOTFS" --password "$PASSWORD_HASH" a3core
+unset PASSWORD_HASH
 
 if [[ -d "$ROOTFS/home/a3core" ]]; then
     read -r A3CORE_UID A3CORE_GID < <(awk -F: '$1 == "a3core" { print $3, $4 }' "$ROOTFS/etc/passwd")
