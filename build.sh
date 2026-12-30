@@ -282,6 +282,15 @@ done
 $BB echo "Kernel log: /tmp/boot-dmesg.log"
 $BB echo "Look for mmc/SDHCI errors if userdata is missing."
 
+# The touchscreen keyboard belongs to the Alpine rescue environment only
+# after the normal Arch switch_root path has failed.
+if [ -x /usr/local/bin/a03-fbsoftkbd ]; then
+    /usr/local/bin/a03-fbsoftkbd >/tmp/a03-fbsoftkbd.log 2>&1 &
+    $BB echo "[A03] Touch keyboard started in Alpine rescue (PID $!)"
+else
+    $BB echo "[A03] Touch keyboard binary is missing from Alpine initramfs."
+fi
+
 while true; do
     $BB setsid sh -c 'exec sh -l </dev/tty1 >/dev/tty1 2>&1' || true
     $BB sleep 1
@@ -290,6 +299,7 @@ INIT
 chmod 0755 "$TOP/initramfs-init"
 sudo install -o root -g root -m 0755 "$TOP/initramfs-init" "$INITRAMFS_ROOT/init"
 sudo install -D -o root -g root -m 0755 "$TOP/usb-acm-init.sh" "$INITRAMFS_ROOT/usr/local/sbin/a03-usb-acm"
+sudo install -D -o root -g root -m 0755 "$TOP/a03-fbsoftkbd" "$INITRAMFS_ROOT/usr/local/bin/a03-fbsoftkbd"
 test -x "$INITRAMFS_ROOT/bin/busybox" || fail "Alpine rescue rootfs does not contain /bin/busybox"
 
 printf 'dir /dev 755 0 0\nnod /dev/console 600 0 0 c 5 1\n' > "$TOP/nodes.txt"
