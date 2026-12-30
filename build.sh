@@ -107,7 +107,7 @@ mkdir -p "$INITRAMFS_ROOT/etc/init.d" \
          "$INITRAMFS_ROOT/etc/runlevels/default" \
          "$INITRAMFS_ROOT/run"
 
-sudo tee "$INITRAMFS_ROOT/etc/rc.conf" >/dev/null <<'RC'
+cat > "$INITRAMFS_ROOT/etc/rc.conf" <<'RC'
 rc_default_runlevel="default"
 rc_sys=""
 RC
@@ -152,7 +152,24 @@ ln -sfn /etc/init.d/a03-rescue-tty1 "$INITRAMFS_ROOT/etc/runlevels/default/a03-r
 ln -sfn /etc/init.d/a03-usb-gadget "$INITRAMFS_ROOT/etc/runlevels/default/a03-usb-gadget"
 ln -sfn /etc/init.d/a03-usb-console "$INITRAMFS_ROOT/etc/runlevels/default/a03-usb-console"
 
+# Экранная клавиатура: статический бинарник для Alpine rescue и Arch.
+"${CROSS_COMPILE}gcc" -static -Os -Wall -s -o "$TOP/a03-fbsoftkbd" "$TOP/osk/a03-fbsoftkbd.c" \
+    || fail "Cannot build a03-fbsoftkbd"
+sudo install -m 0755 "$TOP/a03-fbsoftkbd" "$INITRAMFS_ROOT/usr/bin/a03-fbsoftkbd"
+sudo tee "$INITRAMFS_ROOT/etc/init.d/a03-softkbd" >/dev/null <<'SERVICE'
+#!/sbin/openrc-run
+description="A03 framebuffer keyboard"
+command="/usr/bin/a03-fbsoftkbd"
+command_background=true
+pidfile="/run/a03-softkbd.pid"
+output_log="/var/log/a03-softkbd.log"
+error_log="/var/log/a03-softkbd.log"
+SERVICE
+sudo chmod 0755 "$INITRAMFS_ROOT/etc/init.d/a03-softkbd"
+sudo ln -sfn /etc/init.d/a03-softkbd "$INITRAMFS_ROOT/etc/runlevels/default/a03-softkbd"
+
 cat > "$TOP/initramfs-init" <<'INIT'
+
 #!/bin/busybox sh
 
 BB=/bin/busybox
@@ -502,7 +519,7 @@ scripts/config -e ARCH_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
-    -e INPUT -e INPUT_EVDEV -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \
+    -e INPUT -e INPUT_EVDEV -e INPUT_MISC -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
     -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e USB_MUSB_SPRD -e MUSB_PIO_ONLY -e REGULATOR \
@@ -562,7 +579,7 @@ for s in ARCH_SPRD SPRD_SC9863A_CLK \
          MMC MMC_BLOCK MMC_SDHCI MMC_SDHCI_PLTFM MMC_SDHCI_SPRD \
          PARTITION_ADVANCED EFI_PARTITION \
          SPI SPI_MASTER SPI_SPRD \
-         INPUT_EVDEV INPUT_TOUCHSCREEN TOUCHSCREEN_A03_CHIPONE \
+         INPUT_EVDEV INPUT_TOUCHSCREEN TOUCHSCREEN_A03_CHIPONE INPUT_UINPUT \
          GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
          USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS \
          TTY USB_CONFIGFS_ACM USB_F_ACM USB_MUSB_HDRC USB_MUSB_GADGET \
@@ -635,6 +652,21 @@ if [[ -n "$USERDATA_SIZE_BYTES" ]]; then
     # Configure the actual Arch root: systemd, framebuffer/USB gettys, default
     # a3core account, Fastfetch, and the Arch systemd login services.
     sudo bash "$TOP/prepare-rootfs.sh" "$ARCH_ROOTFS_DIR" "$ARCH_ROOTFS_CACHE_DIR"
+    sudo install -D -m 0755 "$TOP/a03-fbsoftkbd" "$ARCH_ROOTFS_DIR/usr/local/bin/a03-fbsoftkbd"
+    sudo install -d -m 0755 "$ARCH_ROOTFS_DIR/etc/systemd/system/multi-user.target.wants"
+    sudo tee "$ARCH_ROOTFS_DIR/etc/systemd/system/a03-softkbd.service" >/dev/null <<'UNIT'
+[Unit]
+Description=A03 framebuffer keyboard
+
+[Service]
+ExecStart=/usr/local/bin/a03-fbsoftkbd
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    sudo ln -sfn ../a03-softkbd.service "$ARCH_ROOTFS_DIR/etc/systemd/system/multi-user.target.wants/a03-softkbd.service"
 
     # Start a login prompt on the USB CDC ACM console after Arch/systemd takes over.
     if [[ -f "$ARCH_ROOTFS_DIR/usr/lib/systemd/system/serial-getty@.service" ]]; then

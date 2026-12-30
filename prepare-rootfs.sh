@@ -72,7 +72,7 @@ printf 'a03core\n' > "$ROOTFS/etc/hostname"
 printf 'LANG=C.UTF-8\n' > "$ROOTFS/etc/locale.conf"
 cat > "$ROOTFS/etc/issue" <<'ISSUE'
 Galaxy A03 Core / SC9863A
-Arch Linux ARM - mainline kernel for ktoya
+Arch Linux ARM - mainline kernel
 ISSUE
 
 install -d -o root -g root -m 0755 "$ROOTFS/etc/profile.d"
