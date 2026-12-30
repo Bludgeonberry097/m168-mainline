@@ -7,7 +7,7 @@ top=$PWD
 wget -q https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$KVER.tar.xz
 tar xf linux-$KVER.tar.xz
 wget -q https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/$ALPINE
-mkdir rootfs && tar xzf $ALPINE -C rootfs && cp init rootfs/init
+mkdir rootfs && tar xzf $ALPINE -C rootfs && sudo cp init rootfs/init
 printf 'dir /dev 755 0 0\nnod /dev/console 600 0 0 c 5 1\n' > nodes.txt
 
 cd linux-$KVER
