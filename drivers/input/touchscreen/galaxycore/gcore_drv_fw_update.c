@@ -2799,7 +2799,7 @@ static int gcore_fw_update_fn_init(struct gcore_dev *gdev)
 	return 0;
 }
 
-static static void gcore_fw_update_fn_remove(struct gcore_dev *gdev)
+static void gcore_fw_update_fn_remove(struct gcore_dev *gdev)
 {
 	int i;
 
