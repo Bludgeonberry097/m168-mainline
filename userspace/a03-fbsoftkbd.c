@@ -141,7 +141,7 @@ static float row_width(int row)
 }
 static const char *key_label(const struct key *k,char *buf,size_t cap)
 {
-    if(k->action==ACT_SHIFT) return shifted?"SHIFT ON":"SHIFT";
+    if(k->action==ACT_SHIFT) return shifted?"SHIFT*":"SHIFT";
     if(k->action==ACT_BACKSPACE) return "BKSP";
     if(k->action==ACT_SPACE) return "SPACE";
     if(k->action==ACT_ENTER) return "ENTER";
