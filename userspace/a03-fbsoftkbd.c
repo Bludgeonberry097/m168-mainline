@@ -396,6 +396,7 @@ int main(void)
         struct input_absinfo xi,yi;int touch_fd;
         memset(&xi,0,sizeof(xi));memset(&yi,0,sizeof(yi));
         if(fb.fd<0&&setup_framebuffer()<0){sleep(2);continue;}
+        draw_keyboard();
         if(uinput_fd<0&&setup_uinput()<0){sleep(2);continue;}
         touch_fd=find_touch(&xi,&yi);
         if(touch_fd<0){
