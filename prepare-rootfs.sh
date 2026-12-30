@@ -72,7 +72,7 @@ printf 'a03core\n' > "$ROOTFS/etc/hostname"
 printf 'LANG=C.UTF-8\n' > "$ROOTFS/etc/locale.conf"
 cat > "$ROOTFS/etc/issue" <<'ISSUE'
 Galaxy A03 Core / SC9863A
-Arch Linux ARM - mainline kernel
+Arch Linux ARM - mainline kernel for ktoya
 ISSUE
 
 install -d -o root -g root -m 0755 "$ROOTFS/etc/profile.d"
@@ -105,6 +105,42 @@ fi
 if [[ -f "$ROOTFS/usr/lib/systemd/system/serial-getty@.service" ]]; then
     install -d -m 0755 "$ROOTFS/etc/systemd/system/getty.target.wants"
     ln -sfn /usr/lib/systemd/system/serial-getty@.service "$ROOTFS/etc/systemd/system/getty.target.wants/serial-getty@ttyGS0.service"
+fi
+
+# Extra packages from packages.txt, installed with the rootfs' own pacman.
+# On an x86_64 host the aarch64 binaries run through qemu binfmt (qemu-user-static).
+PKG_FILE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/packages.txt"
+PKGS=()
+if [[ -f "$PKG_FILE" ]]; then
+    mapfile -t PKGS < <(sed 's/#.*//' "$PKG_FILE" | tr -s ' \t\r' '\n' | sed '/^$/d')
+fi
+if (( ${#PKGS[@]} )); then
+    cleanup_chroot() {
+        chroot "$ROOTFS" gpgconf --homedir /etc/pacman.d/gnupg --kill all 2>/dev/null || true
+        umount -R "$ROOTFS" 2>/dev/null || umount -R -l "$ROOTFS"
+    }
+    mount --bind "$ROOTFS" "$ROOTFS"   # pacman wants / to be a mount point
+    trap 'cleanup_chroot; rm -rf "$FASTFETCH_STAGE"' EXIT
+    mount -t proc proc "$ROOTFS/proc"
+    mount -t sysfs sysfs "$ROOTFS/sys"
+    mount --rbind /dev "$ROOTFS/dev"
+    mount --make-rslave "$ROOTFS/dev"
+
+    mv "$ROOTFS/etc/resolv.conf" "$ROOTFS/etc/resolv.conf.a03"
+    cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+
+    chroot "$ROOTFS" pacman-key --init
+    chroot "$ROOTFS" pacman-key --populate archlinuxarm
+    # The kernel comes from this repository, so keep the distro kernel as is.
+    chroot "$ROOTFS" pacman -Syu --noconfirm --needed --disable-sandbox \
+        --ignore linux-aarch64 "${PKGS[@]}"
+    chroot "$ROOTFS" pacman -Scc --noconfirm --disable-sandbox
+
+    rm -f "$ROOTFS/etc/resolv.conf"
+    mv "$ROOTFS/etc/resolv.conf.a03" "$ROOTFS/etc/resolv.conf"
+    cleanup_chroot
+    trap 'rm -rf "$FASTFETCH_STAGE"' EXIT
+    echo "[ROOTFS] Installed extra packages: ${PKGS[*]}"
 fi
 
 if [[ -x "$ROOTFS/usr/bin/sudo" ]]; then

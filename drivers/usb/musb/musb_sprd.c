@@ -372,6 +372,13 @@ static int sprd_musb_probe(struct platform_device *pdev)
 	pinfo.name = "musb-hdrc";
 	pinfo.id = PLATFORM_DEVID_AUTO;
 	pinfo.parent = dev;
+	/*
+	 * IRQs are not part of an OF platform device's resources: the child
+	 * needs the DT node, otherwise platform_get_irq_byname("mc") fails
+	 * and no UDC is ever registered.
+	 */
+	pinfo.fwnode = of_fwnode_handle(dev->of_node);
+	pinfo.of_node_reused = true;
 	pinfo.res = pdev->resource;
 	pinfo.num_res = pdev->num_resources;
 	pinfo.data = &pdata;
