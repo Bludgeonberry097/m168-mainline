@@ -386,9 +386,22 @@ if entry not in text:
 PY
 
 
-# The panel is identified as Chipone ICNL9911C (HWID 0x991110 / FWID 0x9954).
-# Its vendor 4.14 CTS driver still needs a Linux 6.18 API port; do not enable
-# unrelated or guessed touchscreen drivers in this build.
+# Overlay the A03 Core Chipone CTS SPI driver (Linux 6.18-adapted source).
+mkdir -p drivers/input/touchscreen/a03chipone
+cp -a "$TOP/drivers/input/touchscreen/a03chipone/." drivers/input/touchscreen/a03chipone/
+python3 - <<'PY'
+from pathlib import Path
+kconfig = Path("drivers/input/touchscreen/Kconfig")
+text = kconfig.read_text()
+entry = 'source "drivers/input/touchscreen/a03chipone/Kconfig"'
+if entry not in text:
+    kconfig.write_text(text + "\\n" + entry + "\\n")
+makefile = Path("drivers/input/touchscreen/Makefile")
+text = makefile.read_text()
+entry = "obj-$(CONFIG_TOUCHSCREEN_A03_CHIPONE) += a03chipone/"
+if entry not in text:
+    makefile.write_text(text + "\\n" + entry + "\\n")
+PY
 
 cp "$TOP/a032f-build.dts" arch/arm64/boot/dts/sprd/a032f.dts
 if ! grep -q '^dtb-$(CONFIG_ARCH_SPRD) += a032f.dtb$' arch/arm64/boot/dts/sprd/Makefile; then
@@ -409,7 +422,7 @@ scripts/config -e ARCH_SPRD \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
     -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
-    -e USB_SUPPORT -d USB -e HAS_DMA -e USB_GADGET -e USB_LIBCOMPOSITE -e USB_CONFIGFS \
+    -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \\
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
     -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e USB_MUSB_SPRD -e MUSB_PIO_ONLY -e REGULATOR \
