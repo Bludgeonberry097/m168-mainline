@@ -395,12 +395,12 @@ kconfig = Path("drivers/input/touchscreen/Kconfig")
 text = kconfig.read_text()
 entry = 'source "drivers/input/touchscreen/a03chipone/Kconfig"'
 if entry not in text:
-    kconfig.write_text(text + "\\n" + entry + "\\n")
+    kconfig.write_text(text + "\n" + entry + "\n")
 makefile = Path("drivers/input/touchscreen/Makefile")
 text = makefile.read_text()
 entry = "obj-$(CONFIG_TOUCHSCREEN_A03_CHIPONE) += a03chipone/"
 if entry not in text:
-    makefile.write_text(text + "\\n" + entry + "\\n")
+    makefile.write_text(text + "\n" + entry + "\n")
 PY
 
 cp "$TOP/a032f-build.dts" arch/arm64/boot/dts/sprd/a032f.dts
@@ -421,8 +421,7 @@ scripts/config -e ARCH_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
-    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN \
-    -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \\
+    -e INPUT -e INPUT_EVDEV -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \\
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
     -e USB_MUSB_HDRC -e USB_MUSB_GADGET -e USB_MUSB_SPRD -e MUSB_PIO_ONLY -e REGULATOR \
