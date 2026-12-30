@@ -2,9 +2,9 @@
 #define CTS_TEST_H
 
 #include <linux/types.h>
-#include "cts_oem.h"
 
 struct cts_device;
+struct cts_oem_data;
 
 #define CTS_TEST_FLAG_RESET_BEFORE_TEST             (1u << 0)
 #define CTS_TEST_FLAG_RESET_AFTER_TEST              (1u << 1)
