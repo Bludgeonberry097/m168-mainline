@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config TOUCHSCREEN_GALAXYCORE
+	bool "GalaxyCore GC7202 SPI touchscreen"
+	depends on SPI && GPIOLIB && OF && INPUT
+	select INPUT_MT
+	help
+	  Enable the GalaxyCore GC7202 SPI touchscreen controller.
+	  Probe accepts only the 0x7003 ID for which the embedded
+	  firmware included in this driver is intended.
