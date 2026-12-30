@@ -89,6 +89,66 @@ sudo mkdir -p "$INITRAMFS_ROOT"
 sudo bsdtar -xpf "$TOP/$RESCUE_ROOTFS" -C "$INITRAMFS_ROOT"
 sudo chown -R "$(id -u):$(id -g)" "$INITRAMFS_ROOT"
 
+# Rescue Alpine uses OpenRC. The Arch root later switches to its own systemd PID 1.
+command -v qemu-aarch64-static >/dev/null 2>&1 || fail "qemu-aarch64-static is required to stage Alpine OpenRC"
+[[ -x "$INITRAMFS_ROOT/sbin/apk" ]] || fail "Alpine minirootfs is missing /sbin/apk"
+sudo cp -L /etc/resolv.conf "$INITRAMFS_ROOT/etc/resolv.conf"
+sudo qemu-aarch64-static -L "$INITRAMFS_ROOT" "$INITRAMFS_ROOT/sbin/apk" \
+    --root "$INITRAMFS_ROOT" --arch aarch64 --initdb \
+    --repositories-file "$INITRAMFS_ROOT/etc/apk/repositories" \
+    --no-cache --no-scripts add openrc openrc-init
+
+mkdir -p "$INITRAMFS_ROOT/etc/init.d" \
+         "$INITRAMFS_ROOT/etc/runlevels/sysinit" \
+         "$INITRAMFS_ROOT/etc/runlevels/boot" \
+         "$INITRAMFS_ROOT/etc/runlevels/default" \
+         "$INITRAMFS_ROOT/run"
+
+cat > "$INITRAMFS_ROOT/etc/rc.conf" <<'RC'
+rc_default_runlevel="default"
+rc_sys=""
+RC
+
+cat > "$INITRAMFS_ROOT/etc/init.d/a03-rescue-tty1" <<'SERVICE'
+#!/sbin/openrc-run
+description="A03 Core local rescue console"
+command="/bin/busybox"
+command_args="getty 38400 tty1 linux"
+command_background="yes"
+pidfile="/run/a03-rescue-tty1.pid"
+
+depend() {
+    need localmount
+}
+SERVICE
+
+cat > "$INITRAMFS_ROOT/etc/init.d/a03-usb-gadget" <<'SERVICE'
+#!/sbin/openrc-run
+description="A03 Core USB CDC ACM gadget setup"
+command="/usr/local/sbin/a03-usb-acm"
+command_args="setup"
+SERVICE
+
+cat > "$INITRAMFS_ROOT/etc/init.d/a03-usb-console" <<'SERVICE'
+#!/sbin/openrc-run
+description="A03 Core USB rescue login"
+command="/usr/local/sbin/a03-usb-acm"
+command_args="console"
+command_background="yes"
+pidfile="/run/a03-usb-console.pid"
+
+depend() {
+    need a03-usb-gadget
+}
+SERVICE
+
+chmod 0755 "$INITRAMFS_ROOT/etc/init.d/a03-rescue-tty1" \
+           "$INITRAMFS_ROOT/etc/init.d/a03-usb-gadget" \
+           "$INITRAMFS_ROOT/etc/init.d/a03-usb-console"
+ln -sfn /etc/init.d/a03-rescue-tty1 "$INITRAMFS_ROOT/etc/runlevels/default/a03-rescue-tty1"
+ln -sfn /etc/init.d/a03-usb-gadget "$INITRAMFS_ROOT/etc/runlevels/default/a03-usb-gadget"
+ln -sfn /etc/init.d/a03-usb-console "$INITRAMFS_ROOT/etc/runlevels/default/a03-usb-console"
+
 cat > "$TOP/initramfs-init" <<'INIT'
 #!/bin/busybox sh
 
@@ -98,9 +158,10 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 $BB mount -t proc proc /proc 2>/dev/null || true
 $BB mount -t sysfs sysfs /sys 2>/dev/null || true
 $BB mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
-$BB mkdir -p /dev/pts /dev/shm /newroot /tmp
+$BB mkdir -p /dev/pts /dev/shm /newroot /tmp /run
 $BB mount -t devpts -o gid=5,mode=620 devpts /dev/pts 2>/dev/null || true
 $BB mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /dev/shm 2>/dev/null || true
+$BB mount -t tmpfs -o mode=755,nosuid,nodev tmpfs /run 2>/dev/null || true
 $BB dmesg -n 2 2>/dev/null || true
 
 # Report what the board actually brought up; unknown hardware is never marked OK.
@@ -280,11 +341,8 @@ else
 fi
 
 $BB dmesg > /tmp/boot-dmesg.log 2>/dev/null || true
-if [ -x /usr/local/sbin/a03-usb-acm ]; then
-    /usr/local/sbin/a03-usb-acm console >/tmp/usb-acm-console.log 2>&1 &
-fi
 $BB echo
-$BB echo "=== A03 Core mainline rescue: $(uname -r) ==="
+$BB echo "=== A03 Core Alpine rescue: $(uname -r) ==="
 $BB echo "Block devices:"
 $BB cat /proc/partitions
 for node in /sys/class/block/mmcblk*; do
@@ -293,10 +351,14 @@ for node in /sys/class/block/mmcblk*; do
     $BB cat "$node/uevent"
 done
 $BB echo "Kernel log: /tmp/boot-dmesg.log"
-$BB echo "Look for mmc/SDHCI errors if userdata is missing."
+$BB echo "Init system: OpenRC"
 
-# The touchscreen keyboard belongs to the Alpine rescue environment only
-# after the normal Arch switch_root path has failed.
+if [ -x /sbin/openrc-init ]; then
+    $BB echo "[A03] Starting Alpine rescue under OpenRC..."
+    exec /sbin/openrc-init
+fi
+
+$BB echo "[A03] ERROR: OpenRC init is unavailable; falling back to BusyBox rescue shell."
 while true; do
     $BB setsid sh -c 'exec sh -l </dev/tty1 >/dev/tty1 2>&1' || true
     $BB sleep 1
