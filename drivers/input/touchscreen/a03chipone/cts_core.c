@@ -9,7 +9,7 @@
 #include "cts_charger_detect.h"
 #include "cts_earjack_detect.h"
 #include "cts_strerror.h"
-#include "../touch.h"
+#include "touch.h"
 
 #include <linux/hardware_info.h>
 extern char Ctp_name[HARDWARE_MAX_ITEM_LONGTH];
@@ -1782,7 +1782,7 @@ static int cts_init_fwdata(struct cts_device *cts_dev)
             ret, cts_strerror(ret));
         return ret;
     }
-    cts_info("  %-24s: %04x", "Firmware version", fwdata->version);    sprintf(Ctp_name, "%s,ICNL9911C,FW:%04x\n", cts_fw.module_vendor, fwdata->version);
+    cts_info("  %-24s: %04x", "Firmware version", fwdata->version);    /* Hardware-info export is not part of this mainline port. */
     /* VXTux 6.18: tp_register_devinfo() vendor dihapus — nama TP tersedia lewat
      * Ctp_name untuk lapisan hardware-info VXTux (Fase 14). */
 
