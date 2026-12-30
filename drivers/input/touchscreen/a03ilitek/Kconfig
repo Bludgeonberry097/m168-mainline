@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0
+config TOUCHSCREEN_A03_ILITEK
+	bool "Samsung Galaxy A03 Core Ilitek TDDI SPI touchscreen"
+	depends on SPI && INPUT && GPIOLIB && OF && FB
+	select INPUT_MT
+	select FW_LOADER
+	default y
+	help
+	  Minimal Ilitek TDDI SPI backend for A03 Core panel revisions. It
+	  accepts only the ILI9881 ID, disables boot-time firmware download,
+	  and rejects other controllers before registering an input device.
