@@ -473,6 +473,44 @@ if "sc2721_data" not in s:
     add('{ .name = "sc2731", .driver_data = (unsigned long)&sc2731_data },',
         '{ .name = "sc2721", .driver_data = (unsigned long)&sc2721_data },\n\t')
     p.write_text(s)
+
+# A03: the boot chain leaves a watchdog running (reset after ~5 min). Stop both.
+p = Path("drivers/mfd/sprd-sc27xx-spi.c"); s = p.read_text()
+if "A03 WDT" not in s:
+    a = '\tplatform_set_drvdata'
+    b = '\tret = devm_regmap_add_irq_chip('
+    assert s.count(b) == 1
+    s = s.replace(b, '''	if (of_device_is_compatible(spi->dev.of_node, "sprd,sc2721")) {
+		void __iomem *ap = ioremap(0x40310000, 0x1000);
+		unsigned int ctl = 0;
+
+		/* PMIC watchdog: base 0x40, CTRL +0x08 (run, reset), LOCK +0x20 */
+		regmap_read(ddata->regmap, 0x48, &ctl);
+		dev_info(&spi->dev, "A03 WDT pmic ctrl=0x%x\\n", ctl);
+		regmap_write(ddata->regmap, 0x60, 0xe551);
+		regmap_update_bits(ddata->regmap, 0x48, BIT(1) | BIT(3), 0);
+		regmap_write(ddata->regmap, 0x60, 0);
+		if (ap) {
+			ctl = readl(ap + 0x08);
+			dev_info(&spi->dev, "A03 WDT ap ctrl=0x%x\\n", ctl);
+			writel(0xe551, ap + 0x20);
+			writel(ctl & ~(BIT(1) | BIT(3)), ap + 0x08);
+			writel(0, ap + 0x20);
+			iounmap(ap);
+		}
+	}
+
+''' + b)
+    s = s.replace('#include <linux/', '#include <linux/io.h>\n#include <linux/', 1)
+    p.write_text(s)
+
+# A03: spi-sprd rejects every transfer whose word_delay was never set (-EINVAL).
+p = Path("drivers/spi/spi-sprd.c"); s = p.read_text()
+old = "if (d->unit != SPI_DELAY_UNIT_SCK)"
+new = "if (d->value && d->unit != SPI_DELAY_UNIT_SCK)"
+if new not in s:
+    assert s.count(old) == 1
+    p.write_text(s.replace(old, new))
 PY
 cp "$TOP/drivers/gpio/gpio-plus-sprd.c" drivers/gpio/gpio-plus-sprd.c
 python3 - <<'PY'
@@ -542,6 +580,7 @@ scripts/config -e ARCH_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
     -e SPI_SPRD_ADI -e MFD_SC27XX_PMIC -e GPIO_EIC_SPRD -e GPIO_PMIC_EIC_SPRD \
     -e INPUT_KEYBOARD -e KEYBOARD_GPIO \
+    -d USB_MASS_STORAGE -e DEBUG_FS \
     -e INPUT -e INPUT_EVDEV -e INPUT_MISC -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \

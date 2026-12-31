@@ -11,12 +11,11 @@ echo "--- touch"
 dmesg | grep -iE 'cts|touch' | grep -iE 'err|fail|warn|irq|version|fwid' | tail -n 7 | cut -c16-105
 tail -n 4 /var/log/a03-softkbd.log 2>/dev/null
 echo "--- watchdog"
-if command -v devmem >/dev/null || busybox devmem 2>&1 | grep -q ADDRESS; then
-    r() { busybox devmem $((0x40310000 + $1)) 32 2>/dev/null || echo 0; }
-    left() { echo $(( ((($(r 0x1c) & 0xffff) << 16) | ($(r 0x18) & 0xffff)) / 32768 )); }
-    a=$(left); sleep 3
-    echo "ctrl=$(r 0x08) left=${a}s -> $(left)s"
-fi
+dmesg | grep 'A03 WDT' | cut -c16-105
+echo "--- кнопки (держи кнопку: lo/hi должно меняться)"
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+grep -E 'Power|Volume' /sys/kernel/debug/gpio | cut -c1-90
+grep -E 'Power|DevCtl|IntrUSBE' /sys/kernel/debug/usb/musb-hdrc*/regdump /sys/kernel/debug/musb-hdrc*/regdump 2>/dev/null | sed 's/.*regdump://' | head -3
 echo "--- прошлый краш (pstore)"
 mount -t pstore pstore /sys/fs/pstore 2>/dev/null
 cat /sys/fs/pstore/console-ramoops* /sys/fs/pstore/dmesg-ramoops* 2>/dev/null | grep -iE 'panic|oops|watchdog|wdt|lockup|stall|Unable to handle|musb' | tail -n 6 | cut -c16-105

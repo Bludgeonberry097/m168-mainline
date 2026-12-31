@@ -127,6 +127,8 @@ static void handle_keys(int fd) {
     struct input_event e;
     while (read(fd, &e, sizeof e) == sizeof e) {
         if (e.type != EV_KEY || e.value == 2) continue;
+        int con = open("/dev/tty1", O_WRONLY | O_NOCTTY);   /* видно, что кнопка дошла */
+        if (con >= 0) { dprintf(con, "[key %d %s]\r\n", e.code, e.value ? "down" : "up"); close(con); }
         if (e.code == KEY_POWER && e.value) toggle_screen();
         if (e.code == KEY_VOLUMEUP) up = e.value;
         if (e.code == KEY_VOLUMEDOWN) down = e.value;
@@ -198,7 +200,7 @@ int main(void) {
     time_t start = time(NULL); int reported = 0;
     for (;;) {
         int ready = poll(p, 1 + nk, 700);
-        if (!reported && time(NULL) - start >= 25) { reported = 1; diag(); }
+        if ((reported == 0 && time(NULL) - start >= 25) || (reported == 1 && time(NULL) - start >= 90)) { reported++; diag(); }
         if (ready == 0) { if (!screen_off) { shrink_console(); draw(); } continue; }
         for (int i = 1; i <= nk; i++) if (p[i].revents & POLLIN) handle_keys(p[i].fd);
         if (p[0].revents & (POLLERR | POLLHUP)) return 1;
