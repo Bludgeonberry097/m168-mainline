@@ -97,7 +97,7 @@ start_rescue_console() {
 
     # BusyBox getty provides a normal login prompt when that applet is enabled.
     if "$BB" --list 2>/dev/null | grep -qx getty; then
-        exec "$BB" getty -L 115200 ttyGS0 vt100
+        exec "$BB" getty -n -l /bin/sh -L 115200 ttyGS0 vt100
     fi
 
     # Minimal rescue BusyBox configurations sometimes omit getty. Keep a
