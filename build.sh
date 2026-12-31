@@ -117,9 +117,9 @@ RC
 cat > "$INITRAMFS_ROOT/etc/init.d/a03-rescue-tty1" <<'SERVICE'
 #!/sbin/openrc-run
 description="A03 Core local rescue console"
+supervisor="supervise-daemon"
 command="/bin/busybox"
-command_args="getty 38400 tty1 linux"
-command_background="yes"
+command_args="getty -n -l /bin/sh 38400 tty1 linux"
 pidfile="/run/a03-rescue-tty1.pid"
 
 depend() {
@@ -171,7 +171,6 @@ sudo chmod 0755 "$INITRAMFS_ROOT/etc/init.d/a03-softkbd"
 sudo ln -sfn /etc/init.d/a03-softkbd "$INITRAMFS_ROOT/etc/runlevels/default/a03-softkbd"
 
 cat > "$TOP/initramfs-init" <<'INIT'
-
 #!/bin/busybox sh
 
 BB=/bin/busybox
@@ -386,6 +385,8 @@ while true; do
     $BB sleep 1
 done
 INIT
+[[ "$(head -c 2 "$TOP/initramfs-init")" == '#!' ]] || fail "initramfs /init must start with a shebang"
+sh -n "$TOP/initramfs-init" || fail "initramfs /init has a syntax error"
 chmod 0755 "$TOP/initramfs-init"
 sudo install -o root -g root -m 0755 "$TOP/initramfs-init" "$INITRAMFS_ROOT/init"
 sudo install -D -o root -g root -m 0755 "$TOP/usb-acm-init.sh" "$INITRAMFS_ROOT/usr/local/sbin/a03-usb-acm"
