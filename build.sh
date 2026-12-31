@@ -9,6 +9,8 @@ set -euo pipefail
 KVER="${KVER:-6.18}"
 RESCUE_ROOTFS="${RESCUE_ROOTFS:-alpine-minirootfs-3.25.1-aarch64.tar.gz}"
 USERDATA_SIZE_BYTES="${USERDATA_SIZE_BYTES:-}"
+# 1 = тест: без кнопок, EIC, ADI и PMIC SC2721 в DTB. 0 = вернуть всё.
+export NO_BUTTONS="${NO_BUTTONS:-1}"
 ARCH="arm64"
 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
 TOP="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -398,10 +400,16 @@ printf 'dir /dev 755 0 0\nnod /dev/console 600 0 0 c 5 1\n' > "$TOP/nodes.txt"
 # Work on a generated DTS copy: keep the repository's a032f.dts untouched.
 python3 - "$DTS" "$TOP/a032f-build.dts" <<'PY'
 from pathlib import Path
+import os
 import re
 import sys
 
 source = Path(sys.argv[1]).read_text()
+if os.environ.get("NO_BUTTONS") == "1":
+    marker = "/* Buttons:"
+    if marker not in source:
+        raise SystemExit("Buttons block marker not found in a032f.dts")
+    source = source[:source.index(marker)]
 match = re.search(r'bootargs\s*=\s*"([^"]*)"\s*;', source)
 if not match:
     raise SystemExit("Could not find chosen.bootargs in a032f.dts")
@@ -410,11 +418,13 @@ args = match.group(1).split()
 args = [arg for arg in args if not (
     arg.startswith("root=") or arg.startswith("rootfstype=")
     or arg.startswith("loglevel=") or arg.startswith("panic=")
-    or arg.startswith("rdinit=") or arg == "quiet"
+    or arg.startswith("rdinit=") or arg.startswith("oops=")
+    or arg in ("quiet", "ignore_loglevel")
 )]
 if "console=tty0" not in args:
     args.insert(0, "console=tty0")
-args.extend(("quiet", "loglevel=2", "panic=30", "rdinit=/init"))
+# Отладка: весь лог на экран, первый же oops замораживает его.
+args.extend(("ignore_loglevel", "oops=panic", "panic=0", "rdinit=/init"))
 replacement = 'bootargs = "' + " ".join(args) + '";'
 Path(sys.argv[2]).write_text(source[:match.start()] + replacement + source[match.end():])
 PY
