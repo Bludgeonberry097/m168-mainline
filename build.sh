@@ -158,6 +158,7 @@ ln -sfn /etc/init.d/a03-usb-console "$INITRAMFS_ROOT/etc/runlevels/default/a03-u
 "${CROSS_COMPILE}gcc" -static -Os -Wall -s -o "$TOP/a03-fbsoftkbd" "$TOP/osk/a03-fbsoftkbd.c" \
     || fail "Cannot build a03-fbsoftkbd"
 sudo install -m 0755 "$TOP/a03-fbsoftkbd" "$INITRAMFS_ROOT/usr/bin/a03-fbsoftkbd"
+sudo install -m 0755 "$TOP/osk/a03-diag" "$INITRAMFS_ROOT/usr/bin/a03-diag"
 sudo tee "$INITRAMFS_ROOT/etc/init.d/a03-softkbd" >/dev/null <<'SERVICE'
 #!/sbin/openrc-run
 description="A03 framebuffer keyboard"
@@ -456,6 +457,23 @@ if entry not in text:
 PY
 
 # Overlay the SharkL3 GPIO-PLUS controller used for touch IRQ/reset GPIOs.
+# Mainline does not list the SC2721 PMIC (buttons hang off it).
+python3 - <<'PY'
+from pathlib import Path
+p = Path("drivers/mfd/sprd-sc27xx-spi.c"); s = p.read_text()
+if "sc2721_data" not in s:
+    def add(anchor, text, before=True):
+        global s
+        assert s.count(anchor) == 1, anchor
+        s = s.replace(anchor, text + anchor if before else anchor + text)
+    add('static const struct sprd_pmic_data sc2731_data = {',
+        'static const struct sprd_pmic_data sc2721_data = {\n\t.irq_base = 0xc0,\n\t.num_irqs = 11,\n};\n\n')
+    add('\t{ .compatible = "sprd,sc2731", .data = &sc2731_data },',
+        '\t{ .compatible = "sprd,sc2721", .data = &sc2721_data },\n')
+    add('{ .name = "sc2731", .driver_data = (unsigned long)&sc2731_data },',
+        '{ .name = "sc2721", .driver_data = (unsigned long)&sc2721_data },\n\t')
+    p.write_text(s)
+PY
 cp "$TOP/drivers/gpio/gpio-plus-sprd.c" drivers/gpio/gpio-plus-sprd.c
 python3 - <<'PY'
 from pathlib import Path
@@ -522,6 +540,8 @@ scripts/config -e ARCH_SPRD \
     -e PARTITION_ADVANCED -e EFI_PARTITION \
     -e SPI -e SPI_MASTER -e SPI_SPRD \
     -e GPIOLIB -e OF_GPIO -e GPIO_SPRD_PLUS \
+    -e SPI_SPRD_ADI -e MFD_SC27XX_PMIC -e GPIO_EIC_SPRD -e GPIO_PMIC_EIC_SPRD \
+    -e INPUT_KEYBOARD -e KEYBOARD_GPIO \
     -e INPUT -e INPUT_EVDEV -e INPUT_MISC -e INPUT_UINPUT -e INPUT_TOUCHSCREEN -e TOUCHSCREEN_A03_CHIPONE -e POWER_SUPPLY \
     -e TTY \
     -e USB_CONFIGFS_ACM -e USB_F_ACM -e CONFIGFS_FS \
@@ -584,6 +604,7 @@ for s in ARCH_SPRD SPRD_SC9863A_CLK \
          SPI SPI_MASTER SPI_SPRD \
          INPUT_EVDEV INPUT_TOUCHSCREEN TOUCHSCREEN_A03_CHIPONE INPUT_UINPUT \
          GPIOLIB OF_GPIO GPIO_SPRD_PLUS \
+         SPI_SPRD_ADI MFD_SC27XX_PMIC GPIO_EIC_SPRD GPIO_PMIC_EIC_SPRD KEYBOARD_GPIO \
          USB_SUPPORT HAS_DMA USB_GADGET USB_LIBCOMPOSITE USB_CONFIGFS \
          TTY USB_CONFIGFS_ACM USB_F_ACM USB_MUSB_HDRC USB_MUSB_GADGET \
          USB_MUSB_SPRD USB_PHY MUSB_PIO_ONLY REGULATOR \
@@ -656,6 +677,7 @@ if [[ -n "$USERDATA_SIZE_BYTES" ]]; then
     # a3core account, Fastfetch, and the Arch systemd login services.
     sudo bash "$TOP/prepare-rootfs.sh" "$ARCH_ROOTFS_DIR" "$ARCH_ROOTFS_CACHE_DIR"
     sudo install -D -m 0755 "$TOP/a03-fbsoftkbd" "$ARCH_ROOTFS_DIR/usr/local/bin/a03-fbsoftkbd"
+    sudo install -m 0755 "$TOP/osk/a03-diag" "$ARCH_ROOTFS_DIR/usr/local/bin/a03-diag"
     sudo install -d -m 0755 "$ARCH_ROOTFS_DIR/etc/systemd/system/multi-user.target.wants"
     sudo tee "$ARCH_ROOTFS_DIR/etc/systemd/system/a03-softkbd.service" >/dev/null <<'UNIT'
 [Unit]

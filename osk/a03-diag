@@ -1,0 +1,12 @@
+#!/bin/sh
+echo; echo "=== A03 DIAG (vol+ и vol- вместе - повторить) ==="
+echo "uptime: $(cut -d. -f1 /proc/uptime)s"
+tr ' ' '\n' </proc/cmdline | grep -iE 'bootmode|bootreason|boot_reason|sprdboot.mode|wdt'
+echo "--- irq: номер / всего / имя"
+awk 'tolower($0) ~ /touch|chipone|gpio|eic|musb| mc|spi|sc27/ {s=0; for(i=2;i<=9;i++) s+=$i; print $1, s, $(NF-1), $NF}' /proc/interrupts
+echo "--- usb"
+for u in /sys/class/udc/*; do echo "${u##*/} state=$(cat $u/state) speed=$(cat $u/current_speed)"; done
+dmesg | grep -iE 'musb|sharkl3' | tail -n 4 | cut -c16-105
+echo "--- touch"
+dmesg | grep -iE 'cts|touch' | grep -iE 'err|fail|warn|irq|version|fwid' | tail -n 7 | cut -c16-105
+tail -n 4 /var/log/a03-softkbd.log 2>/dev/null

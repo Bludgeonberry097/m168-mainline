@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <linux/fb.h>
 #include <linux/input.h>
+#include <linux/tiocl.h>
 #include <linux/uinput.h>
 #include <poll.h>
 #include <stdint.h>
@@ -11,6 +12,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #define ROWS 5
@@ -91,6 +93,51 @@ static void tap(int px, int py) {
         draw(); return;
     }
 }
+static int screen_off;
+static void toggle_screen(void) {
+    int fd = open("/dev/tty1", O_RDWR | O_NOCTTY);
+    char cmd = (screen_off = !screen_off) ? TIOCL_BLANKSCREEN : TIOCL_UNBLANKSCREEN;
+    if (screen_off) rect(0, 0, W_, H_, 0);
+    if (fd >= 0) { ioctl(fd, TIOCLINUX, &cmd); close(fd); }
+    if (!screen_off) draw();
+}
+static void diag(void) { if (system("a03-diag >/dev/tty1 2>&1 &")) perror("a03-diag"); }
+
+/* Кнопки: питание и громкость (два разных GPIO-контроллера, два gpio-keys). */
+static int open_keys(struct pollfd *p, int max) {
+    int n = 0;
+    for (int i = 0; i < 32 && n < max; i++) {
+        char path[32]; snprintf(path, sizeof path, "/dev/input/event%d", i);
+        int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) continue;
+        unsigned char bits[KEY_MAX/8 + 1] = {0}; char name[64] = "";
+        ioctl(fd, EVIOCGBIT(EV_KEY, sizeof bits), bits);
+        ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+#define HAS(k) (bits[(k)/8] & (1 << ((k)%8)))
+        if (strcmp(name, "a03-softkbd") && (HAS(KEY_POWER) || HAS(KEY_VOLUMEUP) || HAS(KEY_VOLUMEDOWN))) {
+            ioctl(fd, EVIOCGRAB, 1);   /* иначе любая кнопка сама будит консоль */
+            fprintf(stderr, "keys: %s %s\n", path, name);
+            p[n++] = (struct pollfd){ fd, POLLIN, 0 };
+        } else close(fd);
+    }
+    return n;
+}
+static void handle_keys(int fd) {
+    static int up, down, combo;
+    struct input_event e;
+    while (read(fd, &e, sizeof e) == sizeof e) {
+        if (e.type != EV_KEY || e.value == 2) continue;
+        if (e.code == KEY_POWER && e.value) toggle_screen();
+        if (e.code == KEY_VOLUMEUP) up = e.value;
+        if (e.code == KEY_VOLUMEDOWN) down = e.value;
+        if (up && down && !combo) { combo = 1; diag(); }
+        if (!e.value && !combo && !screen_off && (e.code == KEY_VOLUMEUP || e.code == KEY_VOLUMEDOWN)) {
+            int code = e.code == KEY_VOLUMEUP ? KEY_UP : KEY_DOWN;
+            key(code, 1); key(code, 0);
+        }
+        if (!up && !down) combo = 0;
+    }
+}
 static int open_touch(struct input_absinfo *ax, struct input_absinfo *ay) {
     for (int n = 0; n < 32; n++) {
         char p[32]; snprintf(p, sizeof p, "/dev/input/event%d", n);
@@ -135,15 +182,27 @@ int main(void) {
     if (ioctl(ui, UI_DEV_SETUP, &s) || ioctl(ui, UI_DEV_CREATE)) { perror("uinput create"); return 1; }
 
     struct input_absinfo ax, ay; int t = -1;
-    for (int i = 0; i < 60 && (t = open_touch(&ax, &ay)) < 0; i++) sleep(1);
-    if (t < 0) { fprintf(stderr, "тач не найден\n"); return 1; }
+    struct pollfd p[6] = {0}; int nk = 0;
+    for (int i = 0; i < 10 && ((t = open_touch(&ax, &ay)) < 0 || !nk); i++) {
+        if (!nk) nk = open_keys(p + 1, 5);
+        if (t >= 0) close(t);
+        sleep(1);
+    }
+    t = open_touch(&ax, &ay);
+    if (!nk) nk = open_keys(p + 1, 5);
+    if (t < 0) fprintf(stderr, "тач не найден, работают только кнопки\n");
+    p[0] = (struct pollfd){ t, POLLIN, 0 };   /* fd -1 poll пропускает */
     shrink_console(); draw();
 
     int slot = 0, x[10] = {0}, y[10] = {0}, down[10] = {0}, fresh[10] = {0};
+    time_t start = time(NULL); int reported = 0;
     for (;;) {
-        struct pollfd p = { t, POLLIN, 0 };
-        if (poll(&p, 1, 700) == 0) { shrink_console(); draw(); continue; } /* восстановить после clear */
-        if (p.revents & (POLLERR | POLLHUP)) return 1;
+        int ready = poll(p, 1 + nk, 700);
+        if (!reported && time(NULL) - start >= 25) { reported = 1; diag(); }
+        if (ready == 0) { if (!screen_off) { shrink_console(); draw(); } continue; }
+        for (int i = 1; i <= nk; i++) if (p[i].revents & POLLIN) handle_keys(p[i].fd);
+        if (p[0].revents & (POLLERR | POLLHUP)) return 1;
+        if (!(p[0].revents & POLLIN)) continue;
         struct input_event e;
         while (read(t, &e, sizeof e) == sizeof e) {
             if (e.type == EV_ABS && e.code == ABS_MT_SLOT) slot = e.value < 10 ? e.value : 9;
@@ -155,7 +214,7 @@ int main(void) {
                     int px = (long)(x[i] - ax.minimum) * (W_-1) / (ax.maximum - ax.minimum);
                     int py = (long)(y[i] - ay.minimum) * (H_-1) / (ay.maximum - ay.minimum);
                     fprintf(stderr, "tap raw=%d,%d screen=%d,%d\n", x[i], y[i], px, py);
-                    fresh[i] = 0; tap(px, py);
+                    fresh[i] = 0; if (screen_off) continue; tap(px, py);
                     rect(px-5, py-5, 11, 11, 0xff0000);   /* видно, куда пришло касание */
                 }
         }
