@@ -91,12 +91,17 @@ sudo chown -R "$(id -u):$(id -g)" "$INITRAMFS_ROOT"
 # Rescue Alpine uses OpenRC. The Arch root later switches to its own systemd PID 1.
 command -v qemu-aarch64-static >/dev/null 2>&1 || fail "qemu-aarch64-static is required to stage Alpine OpenRC"
 [[ -x "$INITRAMFS_ROOT/sbin/apk" ]] || fail "Alpine minirootfs is missing /sbin/apk"
+# Extra rescue packages from packages-alpine.txt. It all lives in RAM and inside boot.img.
+ALPINE_PKGS=()
+if [[ -f "$TOP/packages-alpine.txt" ]]; then
+    mapfile -t ALPINE_PKGS < <(sed 's/#.*//' "$TOP/packages-alpine.txt" | tr -s ' \t\r' '\n' | sed '/^$/d')
+fi
 sudo rm -f "$INITRAMFS_ROOT/etc/resolv.conf"
 sudo cp -L /etc/resolv.conf "$INITRAMFS_ROOT/etc/resolv.conf"
 sudo qemu-aarch64-static -L "$INITRAMFS_ROOT" "$INITRAMFS_ROOT/sbin/apk" \
     --root "$INITRAMFS_ROOT" --arch aarch64 --initdb \
     --repositories-file "$INITRAMFS_ROOT/etc/apk/repositories" \
-    --no-cache --no-scripts add openrc openrc-init
+    --no-cache --no-scripts add openrc openrc-init "${ALPINE_PKGS[@]}"
 # apk ran as root: give the tree back to the build user, later steps write into it.
 sudo chown -R "$(id -u):$(id -g)" "$INITRAMFS_ROOT"
 test -x "$INITRAMFS_ROOT/sbin/openrc-init" || fail "Alpine OpenRC init package was not installed"
