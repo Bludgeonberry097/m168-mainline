@@ -9,8 +9,6 @@ set -euo pipefail
 KVER="${KVER:-6.18}"
 RESCUE_ROOTFS="${RESCUE_ROOTFS:-alpine-minirootfs-3.25.1-aarch64.tar.gz}"
 USERDATA_SIZE_BYTES="${USERDATA_SIZE_BYTES:-}"
-# 1 = тест: без кнопок, EIC, ADI и PMIC SC2721 в DTB. 0 = вернуть всё.
-export NO_BUTTONS="${NO_BUTTONS:-1}"
 ARCH="arm64"
 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
 TOP="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -172,6 +170,16 @@ error_log="/var/log/a03-softkbd.log"
 SERVICE
 sudo chmod 0755 "$INITRAMFS_ROOT/etc/init.d/a03-softkbd"
 sudo ln -sfn /etc/init.d/a03-softkbd "$INITRAMFS_ROOT/etc/runlevels/default/a03-softkbd"
+
+sudo tee "$INITRAMFS_ROOT/etc/init.d/a03-diag" >/dev/null <<'SERVICE'
+#!/sbin/openrc-run
+description="A03 on-screen diagnostics"
+start() {
+    ( sleep 30; a03-diag; sleep 60; a03-diag ) >/dev/tty1 2>&1 &
+}
+SERVICE
+sudo chmod 0755 "$INITRAMFS_ROOT/etc/init.d/a03-diag"
+sudo ln -sfn /etc/init.d/a03-diag "$INITRAMFS_ROOT/etc/runlevels/default/a03-diag"
 
 cat > "$TOP/initramfs-init" <<'INIT'
 #!/bin/busybox sh
@@ -400,16 +408,10 @@ printf 'dir /dev 755 0 0\nnod /dev/console 600 0 0 c 5 1\n' > "$TOP/nodes.txt"
 # Work on a generated DTS copy: keep the repository's a032f.dts untouched.
 python3 - "$DTS" "$TOP/a032f-build.dts" <<'PY'
 from pathlib import Path
-import os
 import re
 import sys
 
 source = Path(sys.argv[1]).read_text()
-if os.environ.get("NO_BUTTONS") == "1":
-    marker = "/* Buttons:"
-    if marker not in source:
-        raise SystemExit("Buttons block marker not found in a032f.dts")
-    source = source[:source.index(marker)]
 match = re.search(r'bootargs\s*=\s*"([^"]*)"\s*;', source)
 if not match:
     raise SystemExit("Could not find chosen.bootargs in a032f.dts")
@@ -418,13 +420,11 @@ args = match.group(1).split()
 args = [arg for arg in args if not (
     arg.startswith("root=") or arg.startswith("rootfstype=")
     or arg.startswith("loglevel=") or arg.startswith("panic=")
-    or arg.startswith("rdinit=") or arg.startswith("oops=")
-    or arg in ("quiet", "ignore_loglevel")
+    or arg.startswith("rdinit=") or arg == "quiet"
 )]
 if "console=tty0" not in args:
     args.insert(0, "console=tty0")
-# Отладка: весь лог на экран, первый же oops замораживает его.
-args.extend(("ignore_loglevel", "oops=panic", "panic=0", "rdinit=/init"))
+args.extend(("quiet", "loglevel=2", "oops=panic", "panic=0", "rdinit=/init"))
 replacement = 'bootargs = "' + " ".join(args) + '";'
 Path(sys.argv[2]).write_text(source[:match.start()] + replacement + source[match.end():])
 PY
@@ -491,7 +491,6 @@ if "A03 WDT" not in s:
     b = '\tret = devm_regmap_add_irq_chip('
     assert s.count(b) == 1
     s = s.replace(b, '''	if (of_device_is_compatible(spi->dev.of_node, "sprd,sc2721")) {
-		void __iomem *ap = ioremap(0x40310000, 0x1000);
 		unsigned int ctl = 0;
 
 		/* PMIC watchdog: base 0x40, CTRL +0x08 (run, reset), LOCK +0x20 */
@@ -500,14 +499,6 @@ if "A03 WDT" not in s:
 		regmap_write(ddata->regmap, 0x60, 0xe551);
 		regmap_update_bits(ddata->regmap, 0x48, BIT(1) | BIT(3), 0);
 		regmap_write(ddata->regmap, 0x60, 0);
-		if (ap) {
-			ctl = readl(ap + 0x08);
-			dev_info(&spi->dev, "A03 WDT ap ctrl=0x%x\\n", ctl);
-			writel(0xe551, ap + 0x20);
-			writel(ctl & ~(BIT(1) | BIT(3)), ap + 0x08);
-			writel(0, ap + 0x20);
-			iounmap(ap);
-		}
 	}
 
 ''' + b)

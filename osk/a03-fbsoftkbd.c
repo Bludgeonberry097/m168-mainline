@@ -12,7 +12,6 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
-#include <time.h>
 #include <unistd.h>
 
 #define ROWS 5
@@ -197,10 +196,8 @@ int main(void) {
     shrink_console(); draw();
 
     int slot = 0, x[10] = {0}, y[10] = {0}, down[10] = {0}, fresh[10] = {0};
-    time_t start = time(NULL); int reported = 0;
     for (;;) {
         int ready = poll(p, 1 + nk, 700);
-        if ((reported == 0 && time(NULL) - start >= 25) || (reported == 1 && time(NULL) - start >= 90)) { reported++; diag(); }
         if (ready == 0) { if (!screen_off) { shrink_console(); draw(); } continue; }
         for (int i = 1; i <= nk; i++) if (p[i].revents & POLLIN) handle_keys(p[i].fd);
         if (p[0].revents & (POLLERR | POLLHUP)) return 1;

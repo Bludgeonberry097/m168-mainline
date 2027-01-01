@@ -87,7 +87,7 @@ static const struct musb_hdrc_config sprd_musb_config = {
 	.dyn_fifo = true,
 	.num_eps = 16,
 	.ram_bits = 13,
-	.maximum_speed = USB_SPEED_FULL,
+	.maximum_speed = USB_SPEED_HIGH,
 };
 
 static void sprd_musb_phy_reset(struct sprd_musb *glue)
