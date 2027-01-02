@@ -164,6 +164,7 @@ ln -sfn /etc/init.d/a03-usb-console "$INITRAMFS_ROOT/etc/runlevels/default/a03-u
     || fail "Cannot build a03-fbsoftkbd"
 sudo install -m 0755 "$TOP/a03-fbsoftkbd" "$INITRAMFS_ROOT/usr/bin/a03-fbsoftkbd"
 sudo install -m 0755 "$TOP/osk/a03-diag" "$INITRAMFS_ROOT/usr/bin/a03-diag"
+sudo install -m 0755 "$TOP/osk/usb" "$INITRAMFS_ROOT/usr/bin/usb"
 sudo tee "$INITRAMFS_ROOT/etc/init.d/a03-softkbd" >/dev/null <<'SERVICE'
 #!/sbin/openrc-run
 description="A03 framebuffer keyboard"
@@ -360,7 +361,8 @@ if [ -n "$ROOT_DEV" ]; then
 
             # Keyboard and diagnostics come from boot.img, so updating them needs no userdata flash.
             $BB mkdir -p /newroot/run/a03 /newroot/run/systemd/system/multi-user.target.wants
-            $BB cp /usr/bin/a03-fbsoftkbd /usr/bin/a03-diag /newroot/run/a03/
+            $BB cp /usr/bin/a03-fbsoftkbd /usr/bin/a03-diag /usr/bin/usb /newroot/run/a03/
+            $BB ln -sf /run/a03/usb /newroot/usr/local/bin/usb
             $BB rm -f /newroot/etc/systemd/system/multi-user.target.wants/a03-softkbd.service
             $BB printf '%s\n' '[Unit]' 'Description=A03 keyboard (from boot.img)' '[Service]' \
                 'Environment=PATH=/run/a03:/usr/local/bin:/usr/bin' \
@@ -445,7 +447,7 @@ args = [arg for arg in args if not (
 )]
 if "console=tty0" not in args:
     args.insert(0, "console=tty0")
-args.extend(("quiet", "loglevel=2", "oops=panic", "panic=0", "rdinit=/init"))
+args.extend(("quiet", "loglevel=2", "oops=panic", "panic=0", "log_buf_len=1M", "rdinit=/init"))
 replacement = 'bootargs = "' + " ".join(args) + '";'
 Path(sys.argv[2]).write_text(source[:match.start()] + replacement + source[match.end():])
 PY
@@ -520,6 +522,15 @@ if "A03 WDT" not in s:
 		regmap_write(ddata->regmap, 0x60, 0xe551);
 		regmap_update_bits(ddata->regmap, 0x48, BIT(1) | BIT(3), 0);
 		regmap_write(ddata->regmap, 0x60, 0);
+		/* USB PHY supply: LDO_VDDUSB33, PD at 0xd24 bit0, 1.2V + n*10mV at 0xd28 */
+		regmap_read(ddata->regmap, 0xd24, &ctl);
+		dev_info(&spi->dev, "A03 USB vddusb33 pd=0x%x\\n", ctl);
+		regmap_read(ddata->regmap, 0xd28, &ctl);
+		dev_info(&spi->dev, "A03 USB vddusb33 vol=0x%x\\n", ctl);
+		regmap_write(ddata->regmap, 0xefc, 0x6e7f);
+		regmap_update_bits(ddata->regmap, 0xd28, 0x7f, 185);
+		regmap_update_bits(ddata->regmap, 0xd24, BIT(0), 0);
+		regmap_write(ddata->regmap, 0xefc, 0);
 	}
 
 ''' + b)
@@ -639,7 +650,7 @@ for s in \
     SERIAL_8250 SERIAL_8250_CONSOLE SERIAL_8250_PCI SERIAL_8250_PNP \
     SERIAL_AMBA_PL011 SERIAL_AMBA_PL011_CONSOLE \
     SERIAL_SPRD_CONSOLE MAGIC_SYSRQ_SERIAL \
-    DEBUG_KERNEL DEBUG_FS DEBUG_MISC PNP_DEBUG_MESSAGES SLUB_DEBUG \
+    DEBUG_KERNEL DEBUG_MISC PNP_DEBUG_MESSAGES SLUB_DEBUG \
     PRINTK_TIME CORESIGHT CORESIGHT_LINKS CORESIGHT_LINK_AND_SINKS; do
     scripts/config -d "$s"
 done

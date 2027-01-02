@@ -1,0 +1,12 @@
+#!/bin/sh
+# Одна команда: проверить и переподключить USB.
+[ "$(id -u)" = 0 ] || exec sudo /bin/sh "$0"
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+echo "--- питание"; dmesg | grep 'A03 USB' | cut -c16-100
+for u in /sys/class/udc/*; do
+    echo disconnect >$u/soft_connect; sleep 1; echo connect >$u/soft_connect; sleep 3
+    echo "--- ${u##*/}: $(cat $u/state), $(cat $u/current_speed)"
+done
+echo "--- регистры"; grep -E '^(Power|DevCtl|IntrUsbE|IntrUSBE) ' /sys/kernel/debug/usb/musb-hdrc*/regdump /sys/kernel/debug/musb-hdrc*/regdump 2>/dev/null | sed 's/.*regdump://'
+echo "--- irq"; grep musb /proc/interrupts | awk '{s=0; for(i=2;i<=9;i++) s+=$i; print s, $NF}'
+dmesg | grep -i musb | tail -n 4 | cut -c16-100

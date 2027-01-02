@@ -15,21 +15,31 @@
 #include <unistd.h>
 
 #define ROWS 5
-#define ROWH 96
+#define ROWH 112
 #define BOTTOM 56          /* скруглённые углы */
 #define SIDE 8
 
-struct key { const char *cap, *shift; int code, w; };
-#define K(c,s,code) {c,s,KEY_##code,2}
-#define W(c,code,w) {c,c,KEY_##code,w}
-static const struct key rows[ROWS][14] = {
- {W("Esc",ESC,2),K("1","!",1),K("2","@",2),K("3","#",3),K("4","$",4),K("5","%",5),K("6","^",6),K("7","&",7),K("8","*",8),K("9","(",9),K("0",")",0),K("-","_",MINUS),K("=","+",EQUAL)},
- {W("Tab",TAB,2),K("q","Q",Q),K("w","W",W),K("e","E",E),K("r","R",R),K("t","T",T),K("y","Y",Y),K("u","U",U),K("i","I",I),K("o","O",O),K("p","P",P),K("[","{",LEFTBRACE),K("]","}",RIGHTBRACE)},
- {W("Ctl",LEFTCTRL,3),K("a","A",A),K("s","S",S),K("d","D",D),K("f","F",F),K("g","G",G),K("h","H",H),K("j","J",J),K("k","K",K),K("l","L",L),K(";",":",SEMICOLON),K("'","\"",APOSTROPHE),W("Ent",ENTER,3)},
- {W("Shf",LEFTSHIFT,3),K("z","Z",Z),K("x","X",X),K("c","C",C),K("v","V",V),K("b","B",B),K("n","N",N),K("m","M",M),K(",","<",COMMA),K(".",">",DOT),K("/","?",SLASH),W("Bksp",BACKSPACE,3)},
- {K("`","~",GRAVE),K("\\","|",BACKSLASH),W("Alt",LEFTALT,3),W("space",SPACE,8),W("<",LEFT,2),W("v",DOWN,2),W("^",UP,2),W(">",RIGHT,2)},
-};
-
+struct key { const char *cap; int code, w, sh; };   /* sh: слать вместе с Shift */
+#define K(c,code) {c,KEY_##code,2,0}
+#define S(c,code) {c,KEY_##code,2,1}
+#define W(c,code,w) {c,KEY_##code,w,0}
+#define PAGE -1
+static const struct key pages[2][ROWS][12] = {
+{
+ {K("1",1),K("2",2),K("3",3),K("4",4),K("5",5),K("6",6),K("7",7),K("8",8),K("9",9),K("0",0)},
+ {K("q",Q),K("w",W),K("e",E),K("r",R),K("t",T),K("y",Y),K("u",U),K("i",I),K("o",O),K("p",P)},
+ {K("a",A),K("s",S),K("d",D),K("f",F),K("g",G),K("h",H),K("j",J),K("k",K),K("l",L),W("<-",BACKSPACE,3)},
+ {W("Shf",LEFTSHIFT,3),K("z",Z),K("x",X),K("c",C),K("v",V),K("b",B),K("n",N),K("m",M),K(".",DOT),W("Ent",ENTER,3)},
+ {{"?#",PAGE,3,0},W("Ctl",LEFTCTRL,3),K("-",MINUS),K("/",SLASH),S("|",BACKSLASH),W("space",SPACE,5),W("Tab",TAB,3)},
+},{
+ {S("!",1),S("@",2),S("#",3),S("$",4),S("%",5),S("^",6),S("&",7),S("*",8),S("(",9),S(")",0)},
+ {K("-",MINUS),S("_",MINUS),K("=",EQUAL),S("+",EQUAL),K("[",LEFTBRACE),K("]",RIGHTBRACE),S("{",LEFTBRACE),S("}",RIGHTBRACE),S("|",BACKSLASH),K("\\",BACKSLASH)},
+ {K(";",SEMICOLON),S(":",SEMICOLON),K("'",APOSTROPHE),S("\"",APOSTROPHE),K("`",GRAVE),S("~",GRAVE),S("<",COMMA),S(">",DOT),S("?",SLASH),W("<-",BACKSPACE,3)},
+ {W("Esc",ESC,3),K(",",COMMA),K(".",DOT),K("/",SLASH),W("Left",LEFT,3),W("Up",UP,3),W("Down",DOWN,3),W("Right",RIGHT,3),W("Ent",ENTER,3)},
+ {{"abc",PAGE,3,0},W("Ctl",LEFTCTRL,3),W("Alt",LEFTALT,3),W("space",SPACE,8),W("Tab",TAB,3)},
+}};
+static int page;
+#define ROW(r) pages[page][r]
 static uint8_t *fb; static int W_, H_, stride, bpp, ui = -1, shift, ctrl, alt;
 static uint8_t font[256*32*4]; static int fw = 8, fh = 16;
 
@@ -39,26 +49,28 @@ static void rect(int x, int y, int w, int h, uint32_t c) {
             memcpy(fb + j*stride + i*bpp, &c, bpp);   /* XRGB8888 или RGB888 */
 }
 static void text(int x, int y, const char *s) {
-    for (; *s; s++, x += fw)
+    for (; *s; s++, x += fw*2)
         for (int j = 0; j < fh; j++)
             for (int i = 0; i < fw; i++)
                 if (font[(unsigned char)*s * 32 * ((fw+7)/8) + j*((fw+7)/8) + i/8] & (0x80 >> (i%8)))
-                    rect(x+i, y+j, 1, 1, 0xffffff);
+                    rect(x+2*i, y+2*j, 2, 2, 0xffffff);
 }
-static int rowwidth(int r) { int u = 0; for (int i = 0; i < 14 && rows[r][i].cap; i++) u += rows[r][i].w; return u; }
+static int rowwidth(int r) { int u = 0; for (int i = 0; i < 12 && ROW(r)[i].cap; i++) u += ROW(r)[i].w; return u; }
 static int top(void) { return H_ - BOTTOM - ROWS*ROWH; }
 
 static void draw(void) {
     rect(0, top(), W_, ROWS*ROWH + BOTTOM, 0x000000);
     for (int r = 0; r < ROWS; r++) {
         int u = 0, total = rowwidth(r), span = W_ - 2*SIDE;
-        for (int i = 0; i < 14 && rows[r][i].cap; i++) {
-            const struct key *k = &rows[r][i];
+        for (int i = 0; i < 12 && ROW(r)[i].cap; i++) {
+            const struct key *k = &ROW(r)[i];
             int x = SIDE + u*span/total, x2 = SIDE + (u + k->w)*span/total, y = top() + r*ROWH;
             int on = (k->code == KEY_LEFTSHIFT && shift) || (k->code == KEY_LEFTCTRL && ctrl) || (k->code == KEY_LEFTALT && alt);
-            const char *cap = shift ? k->shift : k->cap;
+            char up[2] = { k->cap[0], 0 };
+            if (up[0] >= 'a' && up[0] <= 'z') up[0] -= 32;
+            const char *cap = shift && !k->cap[1] ? up : k->cap;
             rect(x+2, y+2, x2-x-4, ROWH-4, on ? 0x3060c0 : 0x303030);
-            text((x + x2 - (int)strlen(cap)*fw)/2, y + (ROWH-fh)/2, cap);
+            text((x + x2 - (int)strlen(cap)*fw*2)/2, y + (ROWH-fh*2)/2, cap);
             u += k->w;
         }
     }
@@ -72,19 +84,20 @@ static void key(int code, int val) { emit(EV_KEY, code, val); emit(EV_SYN, SYN_R
 static void tap(int px, int py) {
     if (py < top() || py >= top() + ROWS*ROWH) return;
     int r = (py - top()) / ROWH, u = 0, total = rowwidth(r), span = W_ - 2*SIDE;
-    for (int i = 0; i < 14 && rows[r][i].cap; i++) {
-        const struct key *k = &rows[r][i];
+    for (int i = 0; i < 12 && ROW(r)[i].cap; i++) {
+        const struct key *k = &ROW(r)[i];
         u += k->w;
         if (px >= SIDE + u*span/total && u < total) continue;
-        if (k->code == KEY_LEFTSHIFT) shift = !shift;
+        if (k->code == PAGE) page = !page;
+        else if (k->code == KEY_LEFTSHIFT) shift = !shift;
         else if (k->code == KEY_LEFTCTRL) ctrl = !ctrl;
         else if (k->code == KEY_LEFTALT) alt = !alt;
         else {
             if (ctrl) key(KEY_LEFTCTRL, 1);
             if (alt) key(KEY_LEFTALT, 1);
-            if (shift) key(KEY_LEFTSHIFT, 1);
+            if (shift || k->sh) key(KEY_LEFTSHIFT, 1);
             key(k->code, 1); key(k->code, 0);
-            if (shift) key(KEY_LEFTSHIFT, 0);
+            if (shift || k->sh) key(KEY_LEFTSHIFT, 0);
             if (alt) key(KEY_LEFTALT, 0);
             if (ctrl) key(KEY_LEFTCTRL, 0);
             shift = ctrl = alt = 0;
