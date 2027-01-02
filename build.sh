@@ -605,6 +605,10 @@ for s in $(sed -n 's/^config \(ARCH_[A-Z0-9_]*\)$/\1/p' arch/arm64/Kconfig.platf
     [[ "$s" == ARCH_SPRD ]] || scripts/config -d "$s"
 done
 # This kernel exposes only the device-side CDC ACM console; disable USB host mode.
+# network over USB needs these two files as well as build.sh
+grep -q 'ncm.usb0' "$TOP/usb-acm-init.sh" || fail "usb-acm-init.sh is the old one (no NCM)"
+grep -q 'MUSB_EP_FIFO_SINGLE(6, FIFO_RX' "$TOP/drivers/usb/musb/musb_sprd.c" || fail "musb_sprd.c is the old one (3 endpoints)"
+
 scripts/config -e ARCH_SPRD \
     -e SPRD_COMMON_CLK -e SPRD_SC9863A_CLK -e SPRD_TIMER \
     -e MMC -e MMC_BLOCK -e MMC_SDHCI -e MMC_SDHCI_PLTFM -e MMC_SDHCI_SPRD \
