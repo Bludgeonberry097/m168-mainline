@@ -358,6 +358,22 @@ if [ -n "$ROOT_DEV" ]; then
                 dmesg | grep -iE 'simpledrm|simple-framebuffer|fbcon|framebuffer|drm|dpu|dsi|touchpanel|touch|spi' | tail -n 160
             } > /newroot/var/log/a03-display-state.log 2>&1 || true
 
+            # Keyboard and diagnostics come from boot.img, so updating them needs no userdata flash.
+            $BB mkdir -p /newroot/run/a03 /newroot/run/systemd/system/multi-user.target.wants
+            $BB cp /usr/bin/a03-fbsoftkbd /usr/bin/a03-diag /newroot/run/a03/
+            $BB rm -f /newroot/etc/systemd/system/multi-user.target.wants/a03-softkbd.service
+            $BB printf '%s\n' '[Unit]' 'Description=A03 keyboard (from boot.img)' '[Service]' \
+                'Environment=PATH=/run/a03:/usr/local/bin:/usr/bin' \
+                'ExecStart=/run/a03/a03-fbsoftkbd' 'Restart=on-failure' 'RestartSec=3' \
+                'StandardError=truncate:/var/log/a03-softkbd.log' \
+                >/newroot/run/systemd/system/a03-kbd.service
+            $BB printf '%s\n' '[Unit]' 'Description=A03 diagnostics' '[Service]' \
+                'ExecStart=/bin/sh -c "sleep 30; { /run/a03/a03-diag; systemctl --failed --no-pager; } 2>&1 | tee /var/log/a03-diag.log >/dev/tty1"' \
+                >/newroot/run/systemd/system/a03-diag.service
+            for u in a03-kbd a03-diag; do
+                $BB ln -sf ../$u.service /newroot/run/systemd/system/multi-user.target.wants/$u.service
+            done
+
             # Move the initramfs API filesystems under the new root before switch_root.
             if $BB mount -o move /proc /newroot/proc \
                 && $BB mount -o move /sys /newroot/sys \
