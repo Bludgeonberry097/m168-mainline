@@ -45,7 +45,7 @@ setup_gadget() {
 
     mkdir -p "$GADGET"
     [ -e "$GADGET/idVendor" ] || echo 0x0525 > "$GADGET/idVendor"
-    [ -e "$GADGET/idProduct" ] || echo 0xa4a7 > "$GADGET/idProduct"
+    [ -e "$GADGET/idProduct" ] || echo 0xa4a8 > "$GADGET/idProduct"
     echo 0x0100 > "$GADGET/bcdDevice"
     echo 0x0200 > "$GADGET/bcdUSB"
 
@@ -70,16 +70,41 @@ setup_gadget() {
         (cd "$GADGET" && ln -s functions/acm.usb0 configs/c.1/)
     fi
 
+    # Composite device with interface association descriptors (ACM + NCM).
+    echo 0xEF > "$GADGET/bDeviceClass"
+    echo 0x02 > "$GADGET/bDeviceSubClass"
+    echo 0x01 > "$GADGET/bDeviceProtocol"
+
+    # USB network. The WINNCM MS OS descriptor makes Windows load UsbNcm.
+    if [ ! -e "$GADGET/configs/c.1/ncm.usb0" ] && mkdir -p "$GADGET/functions/ncm.usb0"; then
+        echo "02:a0:3c:00:00:01" > "$GADGET/functions/ncm.usb0/dev_addr"
+        echo "02:a0:3c:00:00:02" > "$GADGET/functions/ncm.usb0/host_addr"
+        echo 1 > "$GADGET/os_desc/use"
+        echo 0xcd > "$GADGET/os_desc/b_vendor_code"
+        echo MSFT100 > "$GADGET/os_desc/qw_sign"
+        echo WINNCM > "$GADGET/functions/ncm.usb0/os_desc/interface.ncm/compatible_id"
+        (cd "$GADGET" && ln -s functions/ncm.usb0 configs/c.1/ && ln -s configs/c.1 os_desc/)
+    fi
+
     current_udc=
     [ -r "$GADGET/UDC" ] && current_udc=$(cat "$GADGET/UDC")
     if [ -z "$current_udc" ]; then
-        echo "$udc_name" > "$GADGET/UDC" || {
-            log "failed to bind gadget to UDC $udc_name"
-            return 1
-        }
+        if ! echo "$udc_name" > "$GADGET/UDC"; then
+            log "bind with network failed, falling back to serial only"
+            dmesg | grep -iE 'ncm|gadget|musb|configfs|udc' | tail -n 8
+            rm -f "$GADGET/os_desc/c.1" "$GADGET/configs/c.1/ncm.usb0"
+            echo 0 > "$GADGET/os_desc/use"
+            echo "$udc_name" > "$GADGET/UDC" || {
+                log "failed to bind gadget to UDC $udc_name"
+                return 1
+            }
+        fi
     fi
 
-    log "CDC ACM gadget bound to $udc_name; connect the phone to the PC"
+    # Static fallback address; DHCP (Windows connection sharing) is added by the OS.
+    "$BB" ip link set usb0 up 2>/dev/null && "$BB" ip addr add 192.168.7.2/24 dev usb0 2>/dev/null
+
+    log "CDC ACM + NCM gadget bound to $udc_name; connect the phone to the PC"
     return 0
 }
 
